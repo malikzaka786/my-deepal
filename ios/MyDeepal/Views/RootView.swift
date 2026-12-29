@@ -1,77 +1,64 @@
 import DeepalKit
 import SwiftUI
 
-/// Vehicle controls, energy history and the nearby OBD dongle.
 struct RootView: View {
-    enum Section: Hashable { case car, controls, energy, diagnostics }
-
     @Bindable var model: CarModel
-    private var diagnostics: DiagnosticsModel { model.diagnostics }
-    @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(DashboardTheme.key) private var theme = DashboardTheme.compact
-    @State private var showSettings = false
-    @State private var selection = RootView.firstSection
 
     var body: some View {
         if ConfigStore.isCommunity && !model.isConfigured {
             SignInView(model: model, onboarding: true).appAppearance()
-                .onAppear { selection = .car }
         } else {
-            tabs
+            Dashboard(model: model)
         }
     }
+}
 
-    private var tabs: some View {
-        TabView(selection: $selection) {
-            Tab(theme == .studio ? "Home" : "Car", systemImage: "car.side.fill", value: Section.car) {
-                MainView(model: model, showSettings: $showSettings) { selection = .energy }
-            }
-            if theme == .studio {
-                Tab("Controls", systemImage: "slider.horizontal.3", value: Section.controls) {
-                    MainView(model: model, showSettings: $showSettings, controlsOnly: true) { selection = .energy }
-                }
-            }
-            Tab("Energy", systemImage: "bolt.fill", value: Section.energy) {
-                EnergyView(model: model)
-            }
-            Tab(theme == .studio ? "Health" : "Diagnostics", systemImage: "waveform.path.ecg", value: Section.diagnostics) {
-                DiagnosticsView(model: diagnostics, rate: model.energy.log.rate)
-            }
+/// Home, Controls, Energy and Health, for the owner's car and for the offline sample.
+struct Dashboard: View {
+    @Bindable var model: CarModel
+    @State private var nav = AppNavigation()
+    @State private var opened: Set<AppNavigation.Section> = []
+    @Environment(\.scenePhase) private var scenePhase
+
+    /// The dongle is only read while its page is on screen (a drive in progress carries on by itself).
+    private var readingDongle: Bool { nav.section == .health && nav.health == .diagnostics && !model.isSample }
+    /// `RootScreen` draws the tabs, and a system `TabView` cannot hide its own bar reliably inside a cover.
+    /// A tab is built on its first visit and then kept, so its scroll position, date and pushed pages survive.
+    @ViewBuilder private func page(_ section: AppNavigation.Section, @ViewBuilder content: () -> some View) -> some View {
+        let selected = nav.section == section
+        if selected || opened.contains(section) {
+            NavigationStack(root: content)
+                .opacity(selected ? 1 : 0)
+                .allowsHitTesting(selected)
+                .accessibilityHidden(!selected)
         }
-        .modifier(DashboardSession(model: model, showSettings: $showSettings, carVisible: selection == .car || selection == .controls))
-        .onChange(of: theme) { _, value in
-            if value != .studio && selection == Section.controls { selection = .car }
+    }
+    private var active: Bool { scenePhase == .active }
+
+    var body: some View {
+        ZStack {
+            page(.home) { HomeView(model: model, nav: nav) }
+            page(.controls) { ControlsView(model: model, nav: nav) }
+            page(.energy) { EnergyView(model: model, nav: nav) }
+            page(.health) { HealthView(model: model, nav: nav) }
         }
-        .task(id: scenePhase == .active && model.isConfigured && selection != .diagnostics) {
-            guard scenePhase == .active, model.isConfigured, selection != .diagnostics else { return }
+        .onChange(of: nav.section, initial: true) { _, section in opened.insert(section) }
+        .modifier(DashboardSession(model: model, showSettings: $nav.showSettings, carVisible: !readingDongle))
+        .task(id: active && model.isConfigured && !readingDongle) {
+            guard active, model.isConfigured, !readingDongle else { return }
             while !Task.isCancelled {
                 await model.energy.refresh()
                 do { try await Task.sleep(for: .seconds(120)) } catch { return }
             }
         }
-        .onChange(of: selection, initial: true) { _, _ in syncDiagnostics() }
-        .onChange(of: scenePhase) { _, _ in syncDiagnostics() }
-        .onChange(of: model.focusAlerts) { _, focus in
-            if focus { selection = .car } // a tapped alert lands on the alerts list
+        .onChange(of: readingDongle && active, initial: true) { _, visible in
+            if !model.isSample { model.diagnostics.setVisible(visible) }
+        }
+        .onChange(of: model.focusAlerts, initial: true) { _, focus in
+            guard focus else { return }
+            nav.openHealth(.alerts) // a tapped notification lands on the alerts list
+            model.focusAlerts = false
         }
         .appAppearance()
-    }
-
-    /// The dongle is only read while its tab is on screen (a drive in progress carries on by itself).
-    private func syncDiagnostics() {
-        diagnostics.setVisible(selection == .diagnostics && scenePhase == .active)
-    }
-
-    private static var firstSection: Section {
-        #if DEBUG
-        // Screenshots: -fixtureTab diagnostics opens on the diagnostics tab.
-        let args = ProcessInfo.processInfo.arguments
-        if let i = args.firstIndex(of: "-fixtureTab"), i + 1 < args.count {
-            if args[i + 1] == "diagnostics" { return .diagnostics }
-            if args[i + 1] == "controls" { return .controls }
-            if args[i + 1] == "energy" { return .energy }
-        }
-        #endif
-        return .car
     }
 }

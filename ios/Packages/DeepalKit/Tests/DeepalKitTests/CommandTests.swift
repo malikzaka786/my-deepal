@@ -73,17 +73,17 @@ import Testing
 
     @Test func summariesAreInPlainWords() {
         let climate = Command.climate(on: true, tempC: 26)
-        #expect(CommandResponse(ok: true, result: .success).summary(for: climate) == "Requested climate at 26°.")
+        #expect(CommandResponse(ok: true, result: .success).summary(for: climate) == "Climate start sent at 26°.")
         #expect(CommandResponse(ok: true, result: .alreadyDone).summary(for: .lock(locked: true)) == "Already locked.")
-        #expect(CommandResponse(ok: true, result: .pending).summary(for: .find) == "Sent. The car is still answering.")
+        #expect(CommandResponse(ok: true, result: .pending).summary(for: .lock(locked: false)) == "Unlock request sent. Waiting for your car to confirm.")
         #expect(CommandResponse(ok: false, result: .cooldown, message: "Woken 2 min ago").summary(for: .refresh) == "Woken 2 min ago")
-        #expect(CommandResponse(ok: false, result: .cooldown).summary(for: .refresh).contains("woken"))
+        #expect(CommandResponse(ok: false, result: .cooldown).summary(for: .refresh).contains("latest reading"))
         #expect(CommandResponse(ok: false, result: .failed, message: "The car is out of range.").summary(for: .horn) == "The car is out of range.")
-        #expect(CommandResponse(ok: false, result: .failed).summary(for: .horn) == "The car did not do it.")
-        #expect(CommandResponse(ok: false, error: .pinRequired).summary(for: .trunk(open: true)) == "Save the control PIN in the app first.")
+        #expect(CommandResponse(ok: false, result: .failed).summary(for: .horn) == "Horn request failed. Check your car, then try again.")
+        #expect(CommandResponse(ok: false, error: .pinRequired).summary(for: .trunk(open: true)) .hasPrefix("Set up your control PIN first."))
         #expect(Command.seatHeat(driver: 2, passenger: 0).doneText == "Driver seat heat at level 2, passenger seat heat off.")
         #expect(Command.seatVent(driver: 1, passenger: nil).doneText == "Driver seat ventilation at level 1.")
-        #expect(Command.chargeLimit(percent: 80).doneText == "The car accepted a charge limit of 80%.")
+        #expect(Command.chargeLimit(percent: 80).doneText == "Your car accepted the 80% charge limit.")
     }
 
     @Test func stoppingRequiresANewerClimateReading() throws {
@@ -99,14 +99,14 @@ import Testing
         reading.on = nil
         #expect(!stop.confirmed(by: reading))
         #expect(!stop.confirmed(by: nil))
-        #expect(CommandResponse(ok: true, result: .success).summary(for: .climate(on: false, tempC: nil)) == "Climate stop requested.")
+        #expect(CommandResponse(ok: true, result: .success).summary(for: .climate(on: false, tempC: nil)) == "Climate stop sent.")
     }
 
     @Test func aCommandTheCarLacksSaysSo() throws {
         let refused = try JSONDecoder().decode(CommandResponse.self, from: Data(#"{"ok":false,"error":"unsupported","message":"This car has no steering wheel heating."}"#.utf8))
         #expect(refused.error == .unsupported)
         #expect(refused.summary(for: .steeringHeat(on: true)) == "This car has no steering wheel heating.")
-        #expect(CommandResponse(ok: false, error: .unsupported).summary(for: .steeringHeat(on: true)) == "This car does not have that.")
+        #expect(CommandResponse(ok: false, error: .unsupported).summary(for: .steeringHeat(on: true)) == "Your car does not support this.")
         #expect(try encodedObject(CommandRequest(.chargeLimit(percent: 20)))["percent"] as? Int == 50)
     }
 }

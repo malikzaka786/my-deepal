@@ -12,7 +12,7 @@ public enum Command: Sendable, Equatable {
     case seatVent(driver: Int?, passenger: Int?)
     case steeringHeat(on: Bool)
     case chargeLimit(percent: Int, experimental: Bool = false)
-    case chargeSchedule(enabled: Bool, start: String?, end: String?, timeZone: String?, revision: String)
+    case chargeSchedule(enabled: Bool, start: String?, end: String?, timeZone: String?, revision: String, days: [Int]? = nil)
     case flash
     case horn
     case find
@@ -91,13 +91,14 @@ public struct CommandRequest: Encodable, Sendable, Equatable {
             if let passenger { try c.encode(Self.clamp(passenger, Command.seatLevels), forKey: Key("passenger")) }
         case let .steeringHeat(on):
             try c.encode(on, forKey: Key("on"))
-        case let .chargeSchedule(enabled, start, end, timeZone, revision):
+        case let .chargeSchedule(enabled, start, end, timeZone, revision, days):
             try c.encode(enabled, forKey: Key("enabled"))
             try c.encode(revision, forKey: Key("revision"))
             if enabled {
                 try c.encodeIfPresent(start, forKey: Key("start"))
                 try c.encodeIfPresent(end, forKey: Key("end"))
                 try c.encodeIfPresent(timeZone, forKey: Key("timeZone"))
+                try c.encodeIfPresent(days, forKey: Key("days"))
             }
         case let .chargeLimit(percent, experimental):
             if experimental { try c.encode(true, forKey: Key("experimental")) }
@@ -175,12 +176,37 @@ public struct CommandResponse: Decodable, Sendable, Equatable {
 }
 
 public extension Command {
+    /// The request in a few words, to say which one was sent or failed.
+    private var requestName: String {
+        switch self {
+        case let .climate(on, _): on ? "Start climate" : "Stop climate"
+        case .scheduleClimate: "Climate timer"
+        case .cancelClimateTimer: "Cancel climate timer"
+        case let .lock(locked): locked ? "Lock" : "Unlock"
+        case let .windows(open): open ? "Open windows" : "Close windows"
+        case let .trunk(open): open ? "Open trunk" : "Close trunk"
+        case .seatHeat: "Seat heating"
+        case .seatVent: "Seat ventilation"
+        case .steeringHeat: "Steering wheel heat"
+        case .chargeSchedule: "Charging schedule"
+        case .chargeLimit: "Charge limit"
+        case .flash: "Flash lights"
+        case .horn: "Horn"
+        case .find: "Find car"
+        case .refresh: "Update"
+        }
+    }
+
+    /// Sent, but not confirmed: never says it is done.
+    var pendingText: String { requestName + " request sent. Waiting for your car to confirm." }
+    var failedText: String { requestName + " request failed. Check your car, then try again." }
+
     /// What to say when it worked.
     var doneText: String {
         switch self {
         case let .climate(on, tempC):
-            if on { return tempC.map { "Requested climate at \($0)°." } ?? "Climate start requested." }
-            return "Climate stop requested."
+            if on { return tempC.map { "Climate start sent at \($0)°." } ?? "Climate start sent." }
+            return "Climate stop sent."
         case .scheduleClimate: return "Climate timer set."
         case .cancelClimateTimer: return "Climate timer cancelled."
         case let .lock(locked): return locked ? "Locked." : "Unlocked."
@@ -189,12 +215,12 @@ public extension Command {
         case let .seatHeat(driver, passenger): return Self.seats("heat", driver, passenger)
         case let .seatVent(driver, passenger): return Self.seats("ventilation", driver, passenger)
         case let .steeringHeat(on): return on ? "Steering wheel heat is on." : "Steering wheel heat is off."
-        case .chargeSchedule: return "Schedule request accepted. Check the reported plan."
-        case let .chargeLimit(percent, _): return "The car accepted a charge limit of \(percent)%."
+        case .chargeSchedule: return "Charging schedule sent. Check that the plan shown is right."
+        case let .chargeLimit(percent, _): return "Your car accepted the \(percent)% charge limit."
         case .flash: return "Lights flashed."
         case .horn: return "Horn sounded."
         case .find: return "Lights flashing and horn sounding."
-        case .refresh: return "Read the car again."
+        case .refresh: return "Updated from your car."
         }
     }
 
@@ -209,7 +235,7 @@ public extension Command {
 
     var alreadyText: String {
         switch self {
-        case let .climate(on, _): return on ? "Start acknowledged." : "Stop acknowledged."
+        case let .climate(on, _): return on ? "Climate start sent." : "Climate stop sent."
         case let .lock(locked): return locked ? "Already locked." : "Already unlocked."
         case let .windows(open): return open ? "Windows are already open." : "Windows are already closed."
         case let .trunk(open): return open ? "Trunk is already open." : "Trunk is already closed."
@@ -220,29 +246,27 @@ public extension Command {
 }
 
 public extension CommandResponse {
-    static let pendingText = "Sent. The car is still answering."
-
     /// One short sentence in plain words, for the screen and for Siri.
     func summary(for command: Command) -> String {
         if let error, !(ok && result != nil && result != .failed) {
             switch error {
-            case .pinRequired: return "Save the control PIN in the app first."
-            case .notSignedIn: return "The service is not signed in to the car. Sign in from the app."
-            case .rateLimited: return message ?? "Too many commands. Try again in a moment."
-            case .unknownCommand: return "The service does not know that command."
-            case .unsupported: return message ?? "This car does not have that."
+            case .pinRequired: return "Set up your control PIN first. In the app, open Settings, then Vehicle access."
+            case .notSignedIn: return "You are signed out of your car. Sign in again in the app."
+            case .rateLimited: return message ?? "Too many requests. Wait a moment, then try again."
+            case .unknownCommand: return "The car service does not support this request yet."
+            case .unsupported: return message ?? "Your car does not support this."
             case .failed, .unknown: break
             }
         }
         switch result {
         case .success: return command.doneText
         case .alreadyDone: return command.alreadyText
-        case .pending: return Self.pendingText
-        case .cooldown: return message ?? "The car was woken a moment ago. Try again in a few minutes."
-        case .failed: return message ?? "The car did not do it."
+        case .pending: return command.pendingText
+        case .cooldown: return message ?? "Your car was asked a few minutes ago. This is its latest reading."
+        case .failed: return message ?? command.failedText
         case .unknown, .none:
             if let message { return message }
-            return ok ? command.doneText : "The car did not do it."
+            return ok ? command.doneText : command.failedText
         }
     }
 }

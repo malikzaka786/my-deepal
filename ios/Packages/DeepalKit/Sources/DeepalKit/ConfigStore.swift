@@ -38,7 +38,7 @@ public struct ConfigStore: Sendable {
 
     public func clearAccess() {
         guard Self.isCommunity else { return }
-        for key in [Key.cachedState, Key.cachedAt, Key.presets] { defaults.removeObject(forKey: scoped(key)) }
+        for key in [Key.cachedState, Key.cachedAt, Key.cachedEvents, Key.oilReminders, Key.seatTimerEnd, Key.presets] { defaults.removeObject(forKey: scoped(key)) }
         defaults.removeObject(forKey: Self.marker)
         SecItemDelete(keychain as CFDictionary)
     }
@@ -79,6 +79,9 @@ public struct ConfigStore: Sendable {
         static let overrideToken = "service.token.override"
         static let cachedState = "state.cached.json"
         static let cachedAt = "state.cached.at"
+        static let cachedEvents = "events.cached.json"
+        static let oilReminders = "oil.reminders.json"
+        static let seatTimerEnd = "seats.timer.end"
         static let presets = "presets.cached"
     }
 
@@ -161,6 +164,29 @@ public struct ConfigStore: Sendable {
         guard let data = d.data(forKey: scoped(Key.cachedState)), let state = try? JSONDecoder().decode(ServiceState.self, from: data) else { return nil }
         let at = d.double(forKey: scoped(Key.cachedAt))
         return CachedState(state: state, savedAt: Date(timeIntervalSince1970: at))
+    }
+
+    /// The last alerts, so the app shows them at once on the next open.
+    public func saveEvents(_ events: [ServiceEvent]) {
+        if let data = try? JSONEncoder().encode(events) { defaults.set(data, forKey: scoped(Key.cachedEvents)) }
+    }
+
+    /// nil when none were ever saved, which is not the same as an empty list.
+    public func cachedEvents() -> [ServiceEvent]? {
+        if Self.isCommunity && config == nil { return nil }
+        return defaults.data(forKey: scoped(Key.cachedEvents)).flatMap { try? JSONDecoder().decode([ServiceEvent].self, from: $0) }
+    }
+
+    /// Oil change reminders already given, oldest first.
+    public var oilReminders: [OilReminder] {
+        get { defaults.data(forKey: scoped(Key.oilReminders)).flatMap { try? JSONDecoder().decode([OilReminder].self, from: $0) } ?? [] }
+        nonmutating set { if let data = try? JSONEncoder().encode(newValue) { defaults.set(data, forKey: scoped(Key.oilReminders)) } }
+    }
+
+    /// When the owner's timer turns the seats off.
+    public var seatTimerEnd: Date? {
+        get { defaults.object(forKey: scoped(Key.seatTimerEnd)) as? Date }
+        nonmutating set { defaults.set(newValue, forKey: scoped(Key.seatTimerEnd)) }
     }
 
     // MARK: Presets (so a Siri request does not need a settings round trip)

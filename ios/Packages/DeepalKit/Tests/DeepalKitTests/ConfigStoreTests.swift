@@ -47,6 +47,24 @@ import Testing
         #expect(cached.savedAt == Date(timeIntervalSince1970: 1_797_113_000))
     }
 
+    @Test func cachedEventsTellNeverSavedFromEmpty() {
+        let s = store()
+        #expect(s.cachedEvents() == nil)
+        s.saveEvents([])
+        #expect(s.cachedEvents() == [])
+        let event = ServiceEvent(t: 1_797_113_000, id: "charge_full", title: "Charged", body: "82%", urgent: true)
+        s.saveEvents([event])
+        #expect(s.cachedEvents() == [event])
+    }
+
+    @Test func oilRemindersAreKept() throws {
+        let s = store()
+        #expect(s.oilReminders == [])
+        let reminder = try #require(OilReminder(odometerKm: 4_900, previousKm: nil, sent: []))
+        s.oilReminders = [reminder]
+        #expect(s.oilReminders == [reminder])
+    }
+
     @Test func presetsFallBackThenFollowSettings() throws {
         let s = store()
         #expect(s.presets() == .fallback)

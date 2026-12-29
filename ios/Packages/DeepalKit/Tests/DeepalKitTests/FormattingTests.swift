@@ -37,6 +37,21 @@ import Testing
         #expect(Format.updatedAgo(nil, now: now) == "not read yet")
     }
 
+    @Test func relativeDays() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Asia/Karachi"))
+        func at(_ day: Int, _ hour: Int, _ minute: Int = 0) throws -> Date {
+            try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: day, hour: hour, minute: minute)))
+        }
+        let now = try at(1, 0, 10) // just after midnight, on a new year
+        func name(_ date: Date) -> String? { Format.relativeDay(date, now: now, calendar: calendar) }
+        #expect(name(try at(1, 0, 1)) == "Today")
+        #expect(name(try at(0, 23, 55)) == "Yesterday") // 15 minutes ago
+        #expect(name(try at(0, 0)) == "Yesterday")
+        #expect(name(try at(-1, 23, 59)) == nil)
+        #expect(name(try at(2, 9)) == nil)
+    }
+
     @Test func staleness() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(!Format.isStale(1_800_000_000 - 600, now: now))

@@ -3,7 +3,31 @@ import Testing
 @testable import DeepalKit
 
 @Suite struct DecodingTests {
+    @Test func lockIsKeptOnlyUntilTheCarReportsAgain() {
+        func state(_ locked: Bool?, at: Int?) -> ServiceState {
+            var s = ServiceState()
+            s.locked = locked
+            s.updatedAt = at
+            return s
+        }
+        let known = state(true, at: 100)
+        #expect(state(nil, at: 100).keepingLock(from: known).locked == true)
+        #expect(state(nil, at: 90).keepingLock(from: known).locked == true)
+        #expect(state(nil, at: 101).keepingLock(from: known).locked == nil)
+        #expect(state(nil, at: nil).keepingLock(from: known).locked == nil)
+        #expect(state(false, at: 100).keepingLock(from: known).locked == false)
+        #expect(state(nil, at: 100).keepingLock(from: nil).locked == nil)
+        #expect(state(nil, at: 100).keepingLock(from: known).accessReportedAt == nil)
+    }
+
+    @Test(arguments: [(#""right""#, true), (#""left""#, false), ("null", false), (#""new""#, false)])
+    func driveSideDecodes(value: String, onRight: Bool) throws {
+        let s = try JSONDecoder().decode(ServiceState.self, from: Data(#"{"vehicle":{"driveSide":\#(value)}}"#.utf8))
+        #expect(s.vehicle?.driverOnRight == onRight)
+    }
+
     @Test func stateFixtureDecodes() throws {
+        #expect(try Fixtures.state().vehicle?.driverOnRight == false) // older services do not send a side
         let s = try Fixtures.state()
         #expect(s.session == .ok)
         #expect(s.lastError == nil)
@@ -119,7 +143,17 @@ import Testing
         #expect(s.activeWarnings == [.abs])
         #expect(!s.warningsUnknown)
         #expect(s.anyWindowOpen)
-        #expect(s.openItems == ["Front left window", "Trunk"])
+        #expect(s.openItems == ["Front left window"]) // The trunk has its own button.
+    }
+
+    @Test func brakeLightsAreIgnoredWhileTheCarWakes() throws {
+        func active(_ state: String) throws -> [WarningKind] {
+            let json = #"{"warnings":{"abs":true,"brake":true,"brakeFluid":true,"eps":true,"battery12v":true},"# + state + "}"
+            return try JSONDecoder().decode(ServiceState.self, from: Data(json.utf8)).activeWarnings
+        }
+        #expect(try active(#""powerOn":true,"locked":false"#) == [.battery12v])
+        #expect(try active(#""powerOn":false,"locked":true"#) == [.battery12v])
+        #expect(try active(#""powerOn":true,"locked":true"#) == [.battery12v, .abs, .brakeFluid, .brake, .eps])
     }
 
     @Test func eventsDecode() throws {

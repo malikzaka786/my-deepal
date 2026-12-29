@@ -191,8 +191,21 @@ public struct EnergyVisit: Identifiable, Equatable, Sendable {
     public fileprivate(set) var mode: Mode = .automatic
     public let fuel: DriveFuel?
     public var evOnly: Bool { mode == .electric }
-    public var likelyEV: Bool { mode == .automatic && fuel?.status == .steady }
+    /// The same readings that give a battery drop and 0% petrol in the totals, so a drive cannot count as
+    /// battery use on one screen and be missing from EV on another. Engine reports leave petrol unknown, not 0.
+    public var likelyEV: Bool {
+        mode == .automatic && kind == .drive && hasMeasurement && points > 0 && fuel?.points == 0
+    }
     public var includedInEV: Bool { evOnly || likelyEV }
+    /// Strict on purpose: a complete recorded drive whose fuel gauge fell while no report showed the
+    /// battery falling. Partial, recovered, refuelled and manually marked EV drives never qualify.
+    public var petrolOnly: Bool {
+        guard kind == .drive, gap == nil, !partial, !includedInEV, hasMeasurement,
+              (distance ?? 0) > 0, let used = fuelPoints, used > 0, let fuel,
+              fuel.status == .changed || fuel.status == .engine else { return false }
+        return steps.isEmpty && final >= initial
+    }
+    public var incompleteReadings: Bool { partial || !hasMeasurement || (kind == .drive && fuelPoints == nil) }
     public var points: Double { max(0, kind == .drive ? initial - final : final - initial) }
 
     /// Allocate a crossing visit between calendar periods. Fit observed changes to the net
@@ -490,6 +503,40 @@ public struct EnergyLog: Codable, Equatable, Sendable {
         guard let a = times.min(), let b = times.max(), let first = samples[a], let latest = samples[b] else { return nil }
         return Mileage(first: first, latest: latest, firstAt: Date(timeIntervalSince1970: TimeInterval(a)),
                        distance: b > a && latest >= first ? latest - first : nil)
+    }
+}
+
+/// One set of totals for a period, shared by every Energy screen so they cannot disagree.
+public struct EnergySummary: Sendable {
+    public let count: Int
+    /// Net battery change in percentage points, nil when no visit could be measured.
+    public let points: Double?
+    public let drawn: Double
+    public let gained: Double
+    /// Fuel gauge points used, nil when no drive reported enough to tell.
+    public let fuelPoints: Double?
+    public let batteryIncomplete: Bool
+    public let fuelIncomplete: Bool
+    public let recoveredKm: Double?
+    public let recoveredUnmeasured: Bool
+    /// Each drive counts once, in the period where it ended.
+    public let distance: Double?
+
+    public init(_ visits: [EnergyVisit], in period: DateInterval) {
+        let visits = visits.filter { $0.overlaps(period) }
+        count = visits.count
+        points = visits.contains(where: \.hasMeasurement) ? visits.reduce(0) { $0 + $1.points(in: period) } : nil
+        drawn = visits.reduce(0) { $0 + $1.batteryDraw(in: period) }
+        gained = visits.reduce(0) { $0 + $1.batteryGain(in: period) }
+        let fuel = visits.compactMap { $0.fuelPoints(in: period) }
+        fuelPoints = fuel.isEmpty ? nil : fuel.reduce(0, +)
+        batteryIncomplete = visits.contains { !$0.hasMeasurement || $0.partial }
+        fuelIncomplete = visits.contains { $0.kind == .drive && $0.fuelPoints(in: period) == nil }
+        let recovered = visits.filter { $0.gap != nil }
+        recoveredKm = recovered.isEmpty ? nil : recovered.compactMap(\.distance).reduce(0, +)
+        recoveredUnmeasured = recovered.contains { !$0.hasMeasurement }
+        let ended = visits.filter { period.start <= $0.end && $0.end < period.end }.compactMap(\.distance)
+        distance = ended.isEmpty ? nil : ended.reduce(0, +)
     }
 }
 

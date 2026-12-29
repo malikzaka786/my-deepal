@@ -93,11 +93,26 @@ public struct ServiceState: Codable, Sendable, Equatable {
 
     public init() {}
 
+    /// The service sends no lock status when a read misses it, even if the car has reported nothing newer. The status
+    /// already known is then still from the car's latest report, so keep it. After any newer report it is unknown.
+    /// `accessReportedAt` stays as sent, so a kept status can never confirm a lock command.
+    public func keepingLock(from previous: ServiceState?) -> ServiceState {
+        guard locked == nil, let known = previous?.locked, let before = previous?.updatedAt,
+              let updatedAt, updatedAt <= before else { return self }
+        var kept = self
+        kept.locked = known
+        return kept
+    }
+
     public struct Vehicle: Codable, Sendable, Equatable {
         public var name: String?
         public var series: String?
         public var plate: String?
         public var imageUrl: String?
+        /// "left" or "right" as the maker's account reports it. Nil from older services or when not reported.
+        public var driveSide: String?
+
+        public var driverOnRight: Bool { driveSide == "right" }
 
         public init() {}
     }
@@ -114,6 +129,8 @@ public struct ServiceState: Codable, Sendable, Equatable {
         public var steeringHeat: Bool?
         public var chargeLimit: Bool?
         public var chargeSchedule: Bool?
+        /// The service can send a schedule for chosen weekdays. No service does yet.
+        public var chargeScheduleDays: Bool?
         public var fuel: Bool?
 
         public init() {}
@@ -137,6 +154,10 @@ public struct ServiceState: Codable, Sendable, Equatable {
         public var start: String?
         public var end: String?
         public var timeZone: String?
+        /// Start days, 1 for Monday to 7 for Sunday. Nil means every day, or a service that does not report days.
+        public var days: [Int]?
+
+        public init() {}
     }
 
     public struct Battery: Codable, Sendable, Equatable {
@@ -295,7 +316,8 @@ public extension ServiceState {
 
     var anyWindowOpen: Bool { windowsOpen == true }
 
-    /// Human names of everything that is open, empty when all is closed or unknown.
+    /// Human names of open doors, windows and hood, empty when all is closed or unknown.
+    /// The trunk is left out: the car drawing and its Close button already show it.
     var openItems: [String] {
         var items: [String] = []
         if let d = openings?.doors {
@@ -311,15 +333,16 @@ public extension ServiceState {
             if w.rearLeft == true { items.append("Rear left window") }
             if w.rearRight == true { items.append("Rear right window") }
         }
-        if openings?.trunk == true { items.append("Trunk") }
         if openings?.hood == true { items.append("Hood") }
         return items
     }
 
-    /// Lights that are on right now.
+    /// Lights that are on right now. Unlocking wakes the car, which then reports its brake and steering lights
+    /// as on without a fault, so those count only while it is neither off nor unlocked.
     var activeWarnings: [WarningKind] {
         guard let w = warnings else { return [] }
-        return WarningKind.allCases.filter { w.value(for: $0) == true }
+        let waking = powerOn == false || locked == false
+        return WarningKind.allCases.filter { w.value(for: $0) == true && !(waking && $0.lightsOnWaking) }
     }
 
     /// Every light is null: the car is off and has not said.
@@ -333,6 +356,8 @@ public enum WarningKind: String, CaseIterable, Sendable, Identifiable {
     case battery12v, tpms, abs, brakeFluid, brake, eps, powerLimit, powerSystem, tractionBatteryLow
 
     public var id: String { rawValue }
+
+    var lightsOnWaking: Bool { [.abs, .brakeFluid, .brake, .eps].contains(self) }
 
     public var title: String {
         switch self {

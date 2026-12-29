@@ -3,6 +3,11 @@ import SwiftUI
 /// Adaptive cool-mineral (light) and obsidian-graphite (dark) surface tokens.
 enum Theme {
     static let ground = Color("Ground")
+    static let groundTop = Color("GroundTop")
+    static let ice = Color("Ice")
+    /// Teal that stays dark enough for white text in either appearance.
+    static let selectedOff = Color("SelectedOff")
+    static let mint = Color("Mint")
     static let surface = Color("Surface")
     static let well = Color("Well")
     static let muted = Color("Muted")
@@ -12,7 +17,7 @@ enum Theme {
     static let warn = Color("Warn")
     static let alarm = Color("Alarm")
 
-    static let cardRadius: CGFloat = 22
+    static let cardRadius: CGFloat = 20
     static let tileRadius: CGFloat = 16
     static let controlRadius: CGFloat = 13
 }
@@ -41,64 +46,16 @@ enum Appearance: String, CaseIterable, Identifiable {
     }
 }
 
-enum DashboardTheme: String, CaseIterable, Identifiable {
-    case compact, milky, studio
-
-    static let key = "dashboardTheme"
-    var id: String { rawValue }
-    var title: String { rawValue.capitalized }
-    var icon: String {
-        switch self {
-        case .compact: "rectangle.grid.2x2"
-        case .milky: "cloud.fill"
-        case .studio: "rectangle.split.3x1"
-        }
-    }
-
-    var spacing: CGFloat { self == .compact ? 10 : 18 }
-    var accent: Color {
-        switch self {
-        case .compact: .accentColor
-        case .milky: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
-            ? UIColor(red: 0.77, green: 0.72, blue: 1, alpha: 1)
-            : UIColor(red: 0.31, green: 0.24, blue: 0.72, alpha: 1) })
-        case .studio: Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
-            ? UIColor(red: 0.26, green: 0.88, blue: 0.8, alpha: 1)
-            : UIColor(red: 0, green: 0.45, blue: 0.42, alpha: 1) })
-        }
-    }
-}
-
-struct DashboardBackground: View {
-    @AppStorage(DashboardTheme.key) private var theme = DashboardTheme.compact
-    @Environment(\.colorScheme) private var scheme
-
+/// Soft silver-white in light mode, graphite in dark. The header sits on the same top colour.
+struct AppBackground: View {
     var body: some View {
-        switch theme {
-        case .compact: Theme.ground
-        case .studio: scheme == .dark ? Color.black : Color.white
-        case .milky:
-            LinearGradient(colors: scheme == .dark
-                ? [Color(red: 0.16, green: 0.14, blue: 0.24), Color(red: 0.07, green: 0.09, blue: 0.14)]
-                : [Color(red: 0.91, green: 0.90, blue: 1), Color(red: 1, green: 0.97, blue: 0.94), Color(red: 0.86, green: 0.95, blue: 1)],
-                startPoint: .topLeading, endPoint: .bottomTrailing)
-        }
+        LinearGradient(stops: [.init(color: Theme.groundTop, location: 0), .init(color: Theme.ground, location: 0.6)],
+                       startPoint: .top, endPoint: .bottom)
     }
 }
 
-struct ThemePicker: View {
-    @AppStorage(DashboardTheme.key) private var theme = DashboardTheme.compact
-
-    var body: some View {
-        Picker("Theme", selection: $theme) {
-            ForEach(DashboardTheme.allCases) { option in
-                Label(option.title, systemImage: option.icon).tag(option)
-            }
-        }
-    }
-}
-
-struct StudioTabs<Value: Hashable>: View {
+/// Text tabs with a teal underline.
+struct SubTabs<Value: Hashable>: View {
     let options: [Value]
     @Binding var selection: Value
     let title: (Value) -> String
@@ -109,66 +66,64 @@ struct StudioTabs<Value: Hashable>: View {
                 let selected = selection == option
                 Button { selection = option } label: {
                     Text(title(option))
-                        .font(.subheadline.weight(selected ? .bold : .medium))
-                        .foregroundStyle(selected ? DashboardTheme.studio.accent : Theme.muted)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .padding(.vertical, 2)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(selected ? Color.accentColor : Theme.muted)
+                        .lineLimit(1).minimumScaleFactor(0.6)
+                        .frame(maxWidth: .infinity, minHeight: 46)
                         .overlay(alignment: .bottom) {
-                            if selected { Capsule().fill(DashboardTheme.studio.accent).frame(height: 3) }
+                            if selected { Capsule().fill(Color.accentColor).frame(height: 4) }
                         }
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityShowsLargeContentViewer { Text(title(option)) }
             }
         }
-        .background(alignment: .bottom) { Divider() }
+        .dynamicTypeSize(...DynamicTypeSize.xLarge) // Three tabs share one row. Press and hold shows a large label.
+        .background(alignment: .bottom) { HairlineDivider() }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isTabBar)
     }
 }
 
 private struct AppAppearance: ViewModifier {
-    @AppStorage(DashboardTheme.key) private var theme = DashboardTheme.compact
     @AppStorage(Appearance.key) private var raw = Appearance.system.rawValue
 
     func body(content: Content) -> some View {
-        content.tint(theme.accent)
-            .fontDesign(theme == .milky ? .rounded : .default)
+        content.tint(.accentColor)
             .preferredColorScheme((Appearance(rawValue: raw) ?? .system).scheme)
     }
 }
 
 private struct CardModifier: ViewModifier {
-    @AppStorage(DashboardTheme.key) private var theme = DashboardTheme.compact
     @Environment(\.colorScheme) private var colorScheme
     let padding: CGFloat
     let borderTint: Color?
     let radius: CGFloat
 
     func body(content: Content) -> some View {
-        let milky = theme == .milky
-        let flat = theme == .studio && borderTint == nil
-        let shape = RoundedRectangle(cornerRadius: flat ? 0 : milky ? radius + 9 : min(radius, 16), style: .continuous)
-        let strokeColor: Color = if let borderTint {
-            borderTint.opacity(colorScheme == .dark ? 0.42 : 0.32)
-        } else {
-            colorScheme == .dark ? Color.white.opacity(0.085) : Color.primary.opacity(0.065)
-        }
-
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let dark = colorScheme == .dark
+        let stroke: Color = borderTint?.opacity(dark ? 0.42 : 0.32) ?? (dark ? .white.opacity(0.085) : .primary.opacity(0.065))
         content
-            .padding(padding == 0 ? 0 : flat ? 0 : milky ? padding + 3 : max(10, padding - 2))
+            .padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(flat ? Color.clear : Theme.surface.opacity(milky ? 0.86 : 1), in: shape)
-            .overlay(alignment: .bottom) { if flat { Divider().offset(y: 9) } }
-            .overlay {
-                if !flat { shape.strokeBorder(milky && borderTint == nil ? .white.opacity(colorScheme == .dark ? 0.14 : 0.85) : strokeColor, lineWidth: colorScheme == .dark ? 0.8 : 0.6) }
-            }
-            .shadow(color: milky ? theme.accent.opacity(0.10) : .clear, radius: milky ? 18 : 0, y: 8)
+            .background(Theme.surface, in: shape)
+            .overlay { shape.strokeBorder(stroke, lineWidth: dark ? 0.8 : 0.6) }
     }
 }
 
 extension View {
     func card(padding: CGFloat = 16, borderTint: Color? = nil, radius: CGFloat = Theme.cardRadius) -> some View {
         modifier(CardModifier(padding: padding, borderTint: borderTint, radius: radius))
+    }
+
+    /// Pale ice-teal panel for the summary on each screen.
+    func icePanel(padding: CGFloat = 16) -> some View {
+        self.padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.ice, in: .rect(cornerRadius: Theme.cardRadius, style: .continuous))
     }
 
     /// Sheets are their own presentations, so each root applies the chosen appearance itself.
@@ -192,8 +147,8 @@ struct HairlineDivider: View {
 
     var body: some View {
         Rectangle()
-            .fill(colorScheme == .dark ? Color.white.opacity(0.08) : Color.primary.opacity(0.08))
-            .frame(height: 0.5)
+            .fill(colorScheme == .dark ? Color.white.opacity(0.12) : Color.primary.opacity(0.14))
+            .frame(height: 0.7)
     }
 }
 

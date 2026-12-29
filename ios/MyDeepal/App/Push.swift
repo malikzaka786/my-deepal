@@ -52,7 +52,7 @@ final class PushCoordinator {
 
     /// Called after the first successful state load, so the permission prompt comes with something to look at.
     func requestIfNeeded() {
-        guard !asked, !AppEnvironment.isFixtureMode else { return }
+        guard !asked, !AppEnvironment.isFixtureMode || ProcessInfo.processInfo.arguments.contains("-fixtureNotify") else { return }
         asked = true
         Task {
             let center = UNUserNotificationCenter.current()
@@ -67,6 +67,29 @@ final class PushCoordinator {
                 break
             }
         }
+    }
+
+    /// A notification from the phone itself. Without permission nothing shows, and the alert is still in the list.
+    static func show(_ event: ServiceEvent) {
+        let content = UNMutableNotificationContent()
+        content.title = event.title
+        content.body = event.body ?? ""
+        content.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: event.id, content: content, trigger: nil))
+    }
+
+    static func schedule(id: String, title: String, body: String, at date: Date) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, date.timeIntervalSinceNow), repeats: false)
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+    }
+
+    static func cancel(id: String) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [id])
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [id])
     }
 
     static func authorizationText() async -> String {

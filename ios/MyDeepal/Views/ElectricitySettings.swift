@@ -1,7 +1,8 @@
 import DeepalKit
 import SwiftUI
 
-struct ElectricitySettings: View {
+/// Capacities and prices. Pushed from Energy and from Settings.
+struct EnergyCosts: View {
     let energy: EnergyModel
     @Environment(\.dismiss) private var dismiss
     @State private var capacity: String
@@ -33,76 +34,85 @@ struct ElectricitySettings: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    field("Usable capacity", "kWh", $capacity, required: true)
-                } header: {
-                    Text("Battery")
-                } footer: {
-                    Text("Use your car’s usable battery capacity. A 10% drop on a 20 kWh battery uses about 2 kWh.")
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                heading("Vehicle")
+                field("Usable battery", "battery.100percent", $capacity, prompt: "Set capacity", unit: "kWh", focus: .capacity)
+                field("Fuel tank", "fuelpump.fill", $tank, prompt: "Set capacity", unit: "L", focus: .tank)
+                heading("Rates").padding(.top, 26)
+                NavigationLink { CurrencyList(currency: $currency) } label: {
+                    InfoRow(symbol: "banknote", title: "Currency", titleColor: .primary, chevron: true) { Text(currency).fontWeight(.medium) }
                 }
-                Section {
-                    NavigationLink {
-                        CurrencyList(currency: $currency)
-                    } label: {
-                        LabeledContent("Currency", value: currency)
+                .buttonStyle(.plain)
+                field("Electricity", "bolt", $price, prompt: "Set price / kWh", unit: "/ kWh", focus: .price)
+                field("Petrol", "fuelpump.fill", $petrol, prompt: "Set price / L", unit: "/ L", focus: .petrol)
+                VStack(alignment: .leading, spacing: 14) {
+                    if rate == nil, !capacity.isEmpty || !price.isEmpty || !tank.isEmpty || !petrol.isEmpty {
+                        Label(capacity.isEmpty ? "Add the usable battery capacity to save."
+                              : "Enter capacities above zero and prices of zero or more. Use numbers without thousands separators.",
+                              systemImage: "exclamationmark.triangle")
+                            .font(.callout).foregroundStyle(Theme.warn)
                     }
-                    field("Price per kWh", currency, $price)
-                } header: {
-                    Text("Electricity")
-                } footer: {
-                    Text("Leave the price blank to track energy alone. Enter 0 for free electricity. Changing the rate recalculates all estimates in the selected currency.")
-                }
-                Section {
-                    field("Fuel tank capacity", "L", $tank)
-                    field("Price per litre", currency, $petrol)
-                } header: {
-                    Text("Petrol")
-                } footer: {
-                    Text("Enter the tank capacity for your car and the price you paid per litre. Fuel estimates use changes in the fuel gauge, including possible refills.")
-                }
-                if let rate {
-                    if let amount = rate.cost(points: 100) {
-                        LabeledContent("Full battery", value: amount.formatted(.currency(code: currency)))
-                            .monospacedDigit()
+                    if let message = energy.storageError { Text(message).foregroundStyle(Theme.warn) }
+                    Label("Leave a price blank to track usage only. Enter 0 for free electricity.", systemImage: "info.circle")
+                        .font(.callout.weight(.medium)).foregroundStyle(Color.accentColor)
+                        .icePanel()
+                    if let full = rate?.cost(points: 100) {
+                        Text("A full battery costs about \(full.formatted(.currency(code: currency))).")
+                            .font(.callout).foregroundStyle(Theme.muted).monospacedDigit()
                     }
-                } else if !capacity.isEmpty || !price.isEmpty || !tank.isEmpty || !petrol.isEmpty {
-                    Text("Enter capacities above zero and prices of zero or more. Use numbers without thousands separators.")
-                        .foregroundStyle(Theme.warn)
+                    Text("Changing rates updates past estimates.").font(.callout).foregroundStyle(Theme.muted)
                 }
-                if let message = energy.storageError { Text(message).foregroundStyle(Theme.warn) }
+                .padding(.vertical, 20)
+                HairlineDivider()
+                NavigationLink { EstimatesHelp() } label: {
+                    HStack {
+                        Text("How estimates work").font(.callout.weight(.medium))
+                        Spacer()
+                        Chevron()
+                    }
+                    .frame(minHeight: 56).contentShape(Rectangle())
+                    .overlay(alignment: .bottom) { HairlineDivider() }
+                }
+                .buttonStyle(.plain)
             }
-            .navigationTitle("Energy costs")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        if let rate {
-                            energy.setRate(rate)
-                            if energy.storageError == nil { dismiss() }
-                        }
-                    }
-                    .disabled(rate == nil)
-                }
-            }
+            .padding(.horizontal, 18).padding(.bottom, 30)
         }
-        .appAppearance()
+        .scrollDismissesKeyboard(.interactively)
+        .background(AppBackground().ignoresSafeArea())
+        .pageHeader("Energy costs") {
+            Button("Save") {
+                if let rate {
+                    energy.setRate(rate)
+                    if energy.storageError == nil { dismiss() }
+                }
+            }
+            .disabled(rate == nil)
+        }
     }
 
-    private func field(_ title: String, _ unit: String, _ value: Binding<String>, required: Bool = false) -> some View {
-        LabeledContent(title) {
-            HStack(spacing: 6) {
-                TextField(required ? "Required" : "Optional", text: value)
+    private enum Field: Hashable { case capacity, tank, price, petrol }
+    @FocusState private var focused: Field?
+
+    private func heading(_ text: String) -> some View {
+        Text(text).font(.title2.bold()).padding(.top, 10).accessibilityAddTraits(.isHeader)
+    }
+
+    private func field(_ title: String, _ symbol: String, _ value: Binding<String>, prompt: String, unit: String, focus: Field) -> some View {
+        InfoRow(symbol: symbol, title: title, titleColor: .primary, editable: true) {
+            HStack(spacing: 5) {
+                TextField(title, text: value, prompt: Text(prompt).foregroundStyle(Color.accentColor))
                     .multilineTextAlignment(.trailing)
                     .keyboardType(.decimalPad)
-                    .monospacedDigit()
+                    .focused($focused, equals: focus)
+                    .frame(minWidth: 120, minHeight: 32)
                     .accessibilityLabel(title)
-                    .accessibilityHint(unit)
-                Text(unit).fixedSize().foregroundStyle(Theme.muted)
+                    .accessibilityHint(prompt + ", " + unit)
+                if !value.wrappedValue.isEmpty { Text(unit).fixedSize().foregroundStyle(Theme.muted).accessibilityHidden(true) }
             }
+            .fontWeight(.medium)
         }
+        .onTapGesture { focused = focus }
     }
 }
 
@@ -119,26 +129,35 @@ private struct CurrencyList: View {
     private func name(_ code: String) -> String { Locale.current.localizedString(forCurrencyCode: code) ?? code }
 
     var body: some View {
-        List(codes, id: \.self) { code in
-            Button {
-                currency = code
-                dismiss()
-            } label: {
-                HStack {
-                    Text(code).font(.headline)
-                    Text(name(code)).foregroundStyle(Theme.muted)
-                    Spacer()
-                    if code == currency { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
-                }
-                .contentShape(Rectangle())
+        List {
+            Section {
+                TextField("Name or code", text: $search, prompt: Text("Search by name or code"))
+                    .autocorrectionDisabled()
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(code == currency ? .isSelected : [])
+            .listRowBackground(Theme.surface)
+            Section {
+                if codes.isEmpty { Text("No currency found").foregroundStyle(Theme.muted) }
+                ForEach(codes, id: \.self) { code in
+                    Button {
+                        currency = code
+                        dismiss()
+                    } label: {
+                        HStack {
+                            Text(code).font(.headline)
+                            Text(name(code)).foregroundStyle(Theme.muted)
+                            Spacer()
+                            if code == currency { Image(systemName: "checkmark").foregroundStyle(Color.accentColor) }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(code == currency ? .isSelected : [])
+                }
+            }
+            .listRowBackground(Theme.surface)
         }
-        .navigationTitle("Currency")
-        .searchable(text: $search, prompt: "Name or code")
-        .overlay {
-            if codes.isEmpty { ContentUnavailableView.search(text: search) }
-        }
+        .scrollContentBackground(.hidden)
+        .background(AppBackground().ignoresSafeArea())
+        .pageHeader("Currency")
     }
 }

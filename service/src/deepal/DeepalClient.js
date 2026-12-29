@@ -403,6 +403,7 @@ class DeepalClient {
       licensePlate: item.licensePlate || item.plateNumber || null,
       imageUrl: item.imgUrl || item.vehicleImageUrl || item.imageUrl || item.carImageUrl || item.modelImageUrl || null,
       protocolType: item.protocolType || null,
+      driveSide: { RHD: 'right', LHD: 'left' }[String(item.driveSeatPosition).toUpperCase()] || null,
     }));
   }
 

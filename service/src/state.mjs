@@ -58,8 +58,9 @@ function tire(live, rest, position) {
  * @param {object|null} input.rest  parsed REST snapshot, or null
  * @param {object|null} input.prev  the previous state
  * @param {number} input.now        seconds
+ * @param {string|null} input.driveSide  'left', 'right' or null when the account does not say
  */
-export function buildState({ live, rest, prev, now, mqttExpected = false, receivedAt = now }) {
+export function buildState({ live, rest, prev, now, mqttExpected = false, receivedAt = now, driveSide = null }) {
   const main = live || rest;
   if (!main) return prev ? { ...prev, polledAt: now, awake: false, accessReportedAt: null } : null;
 
@@ -70,6 +71,10 @@ export function buildState({ live, rest, prev, now, mqttExpected = false, receiv
   // A large gap means a stale group, even within the same MQTT exchange.
   const coherent = Number.isSafeInteger(at) && Number.isSafeInteger(main.lastUpdated) &&
     at > 0 && at <= main.lastUpdated && main.lastUpdated - at <= 20;
+  // Live reports name the front doors by role. The REST snapshot lists them left then right, so on a
+  // right-hand-drive car its first door is the passenger's.
+  const doors = !live && driveSide === 'right'
+    ? { ...main.doorsOpen, driver: main.doorsOpen.passenger, passenger: main.doorsOpen.driver } : main.doorsOpen;
   const access = (mqttExpected && !live) || (at != null && !coherent) ? null : main;
   const accessReportedAt = access && !main.raw?.timeEstimated && coherent &&
     main.lastUpdated <= receivedAt ? at : null;
@@ -126,7 +131,7 @@ export function buildState({ live, rest, prev, now, mqttExpected = false, receiv
     accessReportedAt,
     locked: access?.locked ?? null,
     openings: {
-      doors: main.doorsOpen,
+      doors,
       windows: access?.windowsOpen ?? null,
       windowsUncertain: access?.windowsChecked !== true,
       windowsConflict: access?.windowsConflict === true,

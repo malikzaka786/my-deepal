@@ -25,11 +25,8 @@ enum ControlKey {
     struct Handle: Sendable {
         let wrapped: Data
         let publicKey: String
-        func signature(_ data: Data, action: ProtectedAction) async throws -> String {
-            // No authentication reuse between requests, even consecutive taps.
-            let context = LAContext()
-            defer { context.invalidate() }
-            try await ControlKey.authenticate(action, context: context)
+        /// The context was just authenticated for one approval. The caller ends it there, so no later tap can reuse it.
+        func signature(_ data: Data, context: LAContext) throws -> String {
             let key = try Key(dataRepresentation: wrapped, authenticationContext: context)
             return try key.signature(for: data).derRepresentation.base64EncodedString()
         }

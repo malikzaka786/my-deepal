@@ -25,7 +25,7 @@ SOFTWARE.
 Third-party attributions:
 
 - Changan/Deepal client protocol (`service/src/deepal/`) and overhead vehicle
-  illustration (`ios/MyDeepal/Assets.xcassets/CarTop.imageset/car-top.png`)
+  illustration (`service/public/car.png`, `ios/MyDeepal/Assets.xcassets/CarTop.imageset/car-top.png`)
   are derived from `homey-deepal` by hrkvalvik (MIT License), built on
   `ha-deepal-alternative` by Sunek0 and contributors (MIT License).
   See `service/src/deepal/LICENSE` for the upstream license text.

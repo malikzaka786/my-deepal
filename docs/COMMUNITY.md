@@ -29,7 +29,7 @@ These previews use sample data. Check your vehicle’s own feature list before r
 1. Register and link one vehicle in the official Changan app first. A new sign-in can end the official app session. Use a separate shared vehicle account where supported.
 2. Select the account region and the country where you registered. For Colombia choose **Colombia (CO)** and **Latin America**. For Pakistan choose **Pakistan (PK)** and **Asia · Singapore**. Use only the newest code requested in My Deepal. After a network or rate-limit error wait a minute before trying again. Never share a code or PIN. Other gateways are **Asia · Changan Connect**, **Europe** and **Latin America**.
 3. Read the connection permission, choose Email or Phone and enter the email address or mobile number linked to your car account. For Pakistan, enter the local number starting with 03 or use +92 followed by the number without the leading zero. Confirm the newest code sent by email or SMS. Availability depends on your Changan account and gateway. Never post a sign-in code or car PIN. Sign-in never requires a vehicle control PIN.
-4. Check your vehicle name and report time. Web refresh reads the saved report. Native iOS has a separate wake action. The sample car sends no commands.
+4. Check your vehicle name and report time. Web refresh reads the saved report. The iPhone app asks for a new reading when it opens, and when you tap **Updated**. The service wakes the car at most once every 5 minutes. The sample car sends no commands.
 5. Only the most recent sign-in stays active. Switching devices revokes the previous session. On the same iPhone, re-authenticating the same account and car restores its saved local logs.
 
 ### Sign-in support
@@ -51,6 +51,7 @@ For the operator, `LOGIN_ANALYTICS` defaults to `off`. Add the Analytics Durable
 On supported cars, iOS build 12 and Android beta 4 can show **Lock / Unlock**, **Windows** and **Trunk** when the hosted service enables them. Check the direction and make sure the doors, windows and trunk are clear before approving.
 
 - On first use, enter your existing six-digit Changan control PIN in the native app. Create or reset this PIN in the official Changan app. It is separate from the email or SMS sign-in code.
+- On iPhone the PIN is asked in a popup. It is checked on its own first, and the action is sent only after **Code verified**. One Face ID or Touch ID check approves both. While the authorization lasts, the popup shows the action button instead of the PIN.
 - To verify without moving anything, choose **Settings → Vehicle access** on iPhone or **Set up vehicle controls** below the alerts on Android.
 - Each action needs Face ID or Touch ID on iPhone or a strong biometric such as a fingerprint on Android. If biometrics are unavailable, use the official app. Web browsers and voice shortcuts cannot authorize these commands.
 - Your phone encrypts the PIN for Changan. My Deepal does not save the PIN. It stores an encrypted control authorization bound to the current sign-in, vehicle and device key for up to seven days. A new sign-in or device key requires verification again. Signing out deletes the hosted authorization.
@@ -66,7 +67,7 @@ Android and Safari use a secure, HTTP-only session cookie. The local energy log,
 
 In **Energy**, compare days and weeks, enter your battery capacity and tariff, and review recovered drives. "Likely EV" needs consistent fuel readings and a falling battery. Tap a drive to mark **EV only** or **Fuel used**. Net charge changes can miss intervening stops, fuel use or charging. No measurement means an unknown cost. The Android diagnostics screen reads available values once while open. Some adapters or vehicles provide no usable S05 pack reply. Cell extrema and the experimental health field cannot establish individual cell health.
 
-Native iOS uses the device Keychain and can receive Apple push notifications. **Settings → Sign out and delete data** also clears that car’s local energy and diagnostic history on this iPhone. A revoked or expired session hides local logs until the same owner and car sign back in. Use **Delete earlier data on this iPhone** at sign-in to clear local records from previous sessions without signing back in. No Bluetooth data or electricity tariff is sent to the service.
+Native iOS uses the device Keychain and can receive Apple push notifications. **Settings → your car → Sign out and delete data** also clears that car’s local energy and diagnostic history on this iPhone. A revoked or expired session hides local logs until the same owner and car sign back in. Use **Delete earlier data on this iPhone** at sign-in to clear local records from previous sessions without signing back in. No Bluetooth data or electricity tariff is sent to the service.
 
 ## Private installations
 
@@ -76,13 +77,15 @@ The hosted APK replaces the private Worker setup in beta 1. Self-hosters can con
 
 Open **Energy → Charging**. Native iOS also offers **Settings → Charging**. The limit displayed as reported comes from the car. Selecting a percentage only prepares a request. Hosted clients offer a charge limit only when the car advertises support. Private native builds keep an experimental option behind a separate disclosure and confirmation.
 
-Scheduled charging requires a reported plan list and advertised support. A blank end time means until full. The phone’s current GMT offset must match the vehicle. A window can span midnight. Remove the existing plan before creating a replacement. Removing a plan can start charging immediately. Multiple active plans or duplicate active identifiers require checking the car directly.
+Scheduled charging requires a reported plan list and advertised support. A blank end time means until full. The phone’s current GMT offset must match the vehicle. A window can span midnight. On the iPhone, **Edit schedule** removes the existing plan, waits for the car to report it gone, then adds the new one. Elsewhere, remove the existing plan before creating a replacement. Specific weekdays cannot be sent yet. Removing a plan can start charging immediately. Multiple active plans or duplicate active identifiers require checking the car directly.
 
 On the native iPhone dashboard, Heat, Cool and the temperature stepper select a target. Tap **Start** or **Apply** to send it. **Stop** always requests climate off, including when the last reading says Off. A second request can take time if the first is still running. Check the next report for climate and vehicle power separately. Stopping climate does not issue a vehicle shutdown command.
 
 A request can be accepted before the car changes. Confirm the next reading and the vehicle display, especially for the first schedule or limit. If climate refuses to stop, check the car directly and report only the error text or numeric result code. Never share private account details.
 
 ### One-time cabin timer
+
+On iPhone, **Controls → Seats → Seat timer** turns both front seats off after 15, 30 or 60 minutes. The phone keeps that timer, so with the app closed it can run late, and a notification asks you to open the app.
 
 On versions with **Climate → Set timer**, choose a start in the next 24 hours, a temperature and a duration of 5–60 minutes. Check the displayed time zone and confirm **Schedule once**. The Worker saves one timer per car and can send the start while the app is closed. Only schedule for an empty car parked outdoors, locked and powered off. A start time is when the request is due. It does not guarantee a cabin temperature by that time.
 

@@ -2,29 +2,19 @@ import DeepalKit
 import SwiftUI
 
 /// Nearby readings from the car, with a separate on-demand S05 pack snapshot.
-struct DiagnosticsView: View {
-    @AppStorage(DashboardTheme.key) private var theme = DashboardTheme.compact
+struct DiagnosticsPage: View {
     @Bindable var model: DiagnosticsModel
     let rate: ElectricityRate?
     @State private var confirmReset = false
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: theme.spacing) { content }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 2)
-                    .padding(.bottom, 28)
+        VStack(spacing: 14) { content }
+            .padding(.top, 12)
+            .confirmationDialog("Reset the logged drives?", isPresented: $confirmReset, titleVisibility: .visible) {
+                Button("Reset", role: .destructive) { model.resetLog() }
+            } message: {
+                Text("The distance and petrol counted so far start again from zero.")
             }
-            .background(DashboardBackground().ignoresSafeArea())
-            .navigationTitle(theme == .studio ? "Health" : "Diagnostics")
-            .toolbarTitleDisplayMode(.inlineLarge)
-        }
-        .confirmationDialog("Reset the logged drives?", isPresented: $confirmReset, titleVisibility: .visible) {
-            Button("Reset", role: .destructive) { model.resetLog() }
-        } message: {
-            Text("The distance and petrol counted so far start again from zero.")
-        }
     }
 
     @ViewBuilder private var content: some View {
@@ -33,13 +23,13 @@ struct DiagnosticsView: View {
                 VehicleArtwork(openings: nil)
                     .frame(maxHeight: 166)
                     .frame(maxWidth: .infinity)
-                    .background(LinearGradient(colors: theme == .studio ? [.clear, .clear] : [Theme.surface, theme.accent.opacity(theme == .milky ? 0.19 : 0.08)],
-                                               startPoint: .top, endPoint: .bottom))
+                    .background(Theme.ice)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Connect to your car").font(.title2.bold())
                     Text("Plug a Bluetooth LE OBD dongle into the port under the dashboard. Stay near the car with Bluetooth on.")
                         .font(.subheadline).foregroundStyle(Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
                     Button { model.connectFirstTime() } label: {
                         Label("Connect dongle", systemImage: "antenna.radiowaves.left.and.right")
                             .font(.headline).frame(maxWidth: .infinity, minHeight: 44)
@@ -234,7 +224,7 @@ private struct DriveBatteryCard: View {
                         let live = model.chargeIsLive(at: clock.date)
                         row {
                             Text(charge.percent.formatted(.number.precision(.fractionLength(1))) + "%")
-                                .font(.system(.largeTitle, design: .rounded, weight: .semibold))
+                                .font(.system(.largeTitle, weight: .semibold))
                                 .monospacedDigit().lineLimit(1).minimumScaleFactor(0.8)
                                 .foregroundStyle(live ? Color.primary : Theme.muted)
                             VStack(alignment: .leading, spacing: 5) {
@@ -260,8 +250,7 @@ private struct DriveBatteryCard: View {
                 }
             }
             .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 16)
-            .background(LinearGradient(colors: [Theme.surface, Color.accentColor.opacity(0.08)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing))
+            .background(Theme.ice)
 
             if let sample = model.batterySample {
                 snapshot(sample).padding(16)

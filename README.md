@@ -14,7 +14,7 @@ See the [Android and iPhone community beta guide](docs/COMMUNITY.md) for APK acc
 
 ## Native iPhone highlights
 
-- **Vehicle dashboard** — See total range, lock status, odometer, electric and petrol range, charge current and ETA next to an S05 illustration that reflects reported openings. Tap **Tires** for wheel pressures and the roof lock control. Low pressure brings this view up automatically.
+- **Vehicle dashboard** — See total range, lock status, odometer, electric and petrol range, charge current and ETA next to an S05 illustration that reflects reported openings. Tap the car for wheel pressures. A badge on the front door shows whether it is locked. If a new reading arrives without the lock status, the app reads again a few times before leaving it as "?". Low pressure brings this view up automatically.
 - **Energy** — Explore individual drives and charging visits, daily and weekly totals, distance and estimated electricity costs in your currency. Review likely EV drives and possible refuels. Tap a drive to correct its mode. Tap the odometer or gauges on the dashboard to jump to the log.
 - **Remote Controls** — Lock/unlock, windows, trunk, flash headlights, sound horn, cabin climate (with custom Heat/Cool presets and target temperature stepper), driver & passenger seat heating/ventilation, and steering wheel heating (dynamically filtered by your car's reported capability list).
 - **Charging** — Open **Energy → Charging** to view the reported limit and charging window. Controls depend on the vehicle and gateway. Check the next report after changing a setting.
@@ -24,7 +24,7 @@ See the [Android and iPhone community beta guide](docs/COMMUNITY.md) for APK acc
 - **OBD Diagnostics (iPhone)** shows drive battery charge, 12 V readings, fault codes, range extender data and trip estimates over Bluetooth LE. Set battery size in Energy for an estimate of remaining kWh. The app labels saved readings with their time and stops polling after three minutes parked.
 - **Scan S05 battery** runs once on request while connected, powered and stationary. This experimental [community profile](https://github.com/iternio/ev-obd-pids/tree/1cb4f34b1d50208d99de5a0d019667a5340f9f25/deepal/s05) can show pack voltage, current, power, temperature range and the lowest and highest cell voltages on compatible cars. The pack health formula is unverified. Individual cell health is unavailable. Some S05 variants return only standard OBD readings. Forgetting the dongle clears the saved charge and pack scan.
   - The command list is read-only. It includes adapter setup, service 01, three fault-code reads and eight fixed service 22 battery reads. The app never clears codes. The standard FFF0 dongle has been tested on an S05 REEV. The additional [vLinker BLE interface](https://buildforpeople.dev/docs/opencarmind/hardware/adapters.html) is untested on hardware.
-- **Sleep-Safe Polling** — Normal background reads never wake a sleeping car; manual wake is rate-limited to once every 5 minutes.
+- **Sleep-Safe Polling** — Normal background reads never wake a sleeping car; opening the iPhone app (when the reading is over a minute old) or tapping **Updated** asks for a new one, and the service wakes the car at most once every 5 minutes.
 - **Adaptive Light & Dark Mode** — Follows iPhone appearance by default (`Match iPhone`), with explicit `Light` and `Dark` overrides in Settings and full Dynamic Type / VoiceOver support.
 
 ## Architecture
@@ -150,18 +150,19 @@ Open **My Deepal** on your iPhone, tap **Sign in**, choose the account gateway a
 
 Self-hosters should update the Worker before installing a phone-enabled client. Existing email requests still work.
 
-Choose **Compact**, **Milky** or **Studio** from the car screen’s palette menu or iPhone settings. On the web and Android, use the theme selector at the top of the dashboard.
+The iPhone app has one design with light and dark appearance under **Settings → Appearance**. On the web and Android, choose **Compact**, **Milky** or **Studio** from the theme selector at the top of the dashboard.
 
 > **Important:** Signing in signs out the official manufacturer app on that account because Changan permits only one active login per account. If you want both apps active, share vehicle access to a secondary Changan account and sign My Deepal in with that account.
 
-On a private installation, save your 6-digit remote-control PIN under **Settings → Control PIN**. The private service verifies it and keeps it in your Durable Object. The iPhone app requires biometrics to confirm each lock, window or trunk action.
+On a private installation, save your 6-digit remote-control PIN under **Settings → Vehicle access**. The private service verifies it and keeps it in your Durable Object. The iPhone app requires biometrics to confirm each lock, window or trunk action.
 
 ## Energy and mileage
 
-Open **Energy** or tap the odometer on **Car**. Choose **Day** or **Week**, then tap the date to browse the calendar. Tap a bar to see that day's visits. **Settings → Energy costs** and the sliders on **Energy** open the same editor. Enter the usable battery capacity in kWh, fuel tank capacity in litres, electricity price per kWh and petrol price per litre in your selected currency. Blank prices leave the corresponding costs unset. Zero means free energy. Changing the tariff recalculates every estimate at the new rate without converting currencies.
+Open **Energy**, or tap the car’s name on **Home** and choose the odometer. **Overview**, **Drives** and **Charging** share the same date. It opens on **Day**. Choose **Day** or **Week**, then tap the date to browse the calendar. Tap a bar to see that day's visits. **Settings → Energy costs** and **Set rates** on **Energy** open the same editor. Enter the usable battery capacity in kWh, fuel tank capacity in litres, electricity price per kWh and petrol price per litre in your selected currency. Blank prices leave the corresponding costs unset. Zero means free energy. Changing the tariff recalculates every estimate at the new rate without converting currencies.
 
 - **Drives** include unplugged power-on sessions. A stationary session can appear here. **EV only** includes drives you confirm and those labeled **Likely EV**. Open a drive to see the fuel gauge and choose **Automatic**, **EV only** or **Used fuel**. Your choice takes priority on this phone.
-- **Likely EV** requires distance traveled, a net battery drop, steady fuel across fresh unplugged reports no more than ten minutes apart and no reported engine activity. A small amount of petrol use can escape detection. Long gaps and older history without fuel readings need manual confirmation.
+- On iPhone, **Likely EV** means a net battery drop, 0% net fuel use between fresh readings at the start and end, and no reported engine activity. It uses the same readings as the totals, so **EV only** always agrees with **All drives**. A small amount of petrol use can escape detection, more so when reports are far apart. Drives without fuel readings need manual confirmation.
+- **Petrol only** is strict. It needs a complete recorded drive whose fuel gauge fell while no report showed the battery falling. Partial, recovered, refuelled and uncertain drives stay under **All drives**. The petrol amount at the top covers every drive in the period.
 - **Possible refuel** marks a rise of at least five percentage points. Several increases at the same stop or within 200 metres within ten minutes can count as one refill. The time shown is when the increase was detected. The estimated gauge drop plus possible refills is converted to litres using the configured tank capacity and to cost using the selected fuel price. A refill or charge entirely between reports may be missed.
 - **Recovered drives** appear when the odometer advances between two valid reports outside a recorded drive, with no active charging at either reading. The app counts the distance once on the date of the later report. A battery drop gives a net estimate for that interval, which may include several trips or parked use. If the battery gauge stays level or rises, battery use is unknown. Fresh fuel readings can still provide a petrol estimate when the car was unplugged at both ends and the fuel gauge did not rise. Check the readings in the drive details and mark **EV only** if the engine stayed off throughout. If new reports replace a gap, check the new entries before marking them.
 - **Charging** groups readings while plugged in. A pause during a visit stays with that charge. The net battery increase and the net decrease on drives are separate views of energy and are never added together.
@@ -170,7 +171,7 @@ Open **Energy** or tap the odometer on **Car**. Choose **Day** or **Week**, then
 
 See the [EV-only view](docs/screenshots/ev.png), [charging log](docs/screenshots/charges.png), [price editor](docs/screenshots/rate.png) and [low tire warning](docs/screenshots/alarm-dark.png) with sample data.
 
-For the offline demo, launch with `-fixture -fixtureTab energy`. Add `-fixtureCharges`, `-fixtureEV`, `-fixtureDay`, `-fixtureRate`, `-fixtureVariant recovered`, `-fixtureVariant fuel` or `-fixtureVariant unpriced` to inspect a particular state. Prices, capacities and drives in fixtures are examples.
+For the offline demo, launch with `-fixture -fixtureTab energy`. Use `-fixtureTab controls`, `energy` or `health` with `-fixturePage climate`, `seats`, `drives`, `ev`, `petrol`, `charging` or `alerts` to open a page, and `-fixtureVariant mixed` for every kind of drive. Add `-fixtureCharges`, `-fixtureEV`, `-fixtureWeek`, `-fixtureRate`, `-fixtureVariant recovered`, `-fixtureVariant fuel` or `-fixtureVariant unpriced` to inspect a particular state. Prices, capacities and drives in fixtures are examples.
 
 ## Read-only Android head-unit summary
 
@@ -198,8 +199,8 @@ python3 -m unittest discover -s adb
 
 **My Deepal** is an independent, unofficial open-source project. It is not made, endorsed, or supported by Deepal or Changan. Use at your own risk.
 
-- The Changan/Deepal REST & MQTT protocol implementation (`service/src/deepal/`) and the overhead S05 vehicle graphic (`CarTop`) are derived from [homey-deepal](https://github.com/hrkvalvik/homey-deepal) by **hrkvalvik**, built on [ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) by **Sunek0** and contributors — both under the MIT License.
-- The layered S05 side view in `Assets.xcassets/S05` comes from [ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) under the MIT License. See [the bundled notice](ios/MyDeepal/Resources/S05-LICENSE.txt). The [S05 Companion](https://github.com/rmxs/deepal-S05-Companion) inspired the dashboard layout and energy views.
+- The Changan/Deepal REST & MQTT protocol implementation (`service/src/deepal/`) and the silver car pictures (`CarTop` and `Assets.xcassets/S05` in the iPhone app, `service/public/car.png` and `service/public/s05` on the web dashboard) are derived from [homey-deepal](https://github.com/hrkvalvik/homey-deepal) by **hrkvalvik**, built on [ha-deepal-alternative](https://github.com/Sunek0/ha-deepal-alternative) by **Sunek0** and contributors — both under the MIT License.
+- The [S05 Companion](https://github.com/rmxs/deepal-S05-Companion) inspired the dashboard layout and energy views.
 - Generic fault code descriptions (`ios/MyDeepal/Resources/TroubleCodes.json`) come from [dtc-database](https://github.com/Wal33D/dtc-database) by **Wal33D**, under the MIT License (notice in `TroubleCodes-LICENSE.txt`).
 
 ## License

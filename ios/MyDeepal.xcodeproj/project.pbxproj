@@ -16,6 +16,7 @@
 		0AD7EB95E40669DD047C9E78 /* EnergyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F4AD8CF2D990417513B6A75 /* EnergyView.swift */; };
 		1645A25094591D9FBEDA19EB /* MyDeepalApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 450F9ADE40F149BD66762032 /* MyDeepalApp.swift */; };
 		20F5EE404F32DD082FB82E6E /* ControlSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5D6E8C48BF3023C001E10C9 /* ControlSheet.swift */; };
+		247FC3CAF24DA7E136C7DB3A /* SettingsPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDDEE296A3E1C5500F9E6262 /* SettingsPages.swift */; };
 		247FC3CAF24DA7E136C7DB39 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDDEE296A3E1C5500F9E6261 /* SettingsView.swift */; };
 		34FDE5E799C4167CE0B0D875 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 623309E8D4427B1D16005F54 /* RootView.swift */; };
 		3DE8CFDB3567B8064380FD72 /* state.json in Resources */ = {isa = PBXBuildFile; fileRef = 401500C20F838096314CE368 /* state.json */; };
@@ -40,6 +41,7 @@
 		A6BEE0E0D24DB2C5B73F5A5F /* EnergyModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 563F1ECB8EC2D4B2DA71DBE7 /* EnergyModel.swift */; };
 		AD60422045047100DF469D67 /* DeepalKit in Frameworks */ = {isa = PBXBuildFile; productRef = A5A779ABD042F880F60E04E1 /* DeepalKit */; };
 		B50B97994AEF2DF157955871 /* Push.swift in Sources */ = {isa = PBXBuildFile; fileRef = A915DD2FE614C6478EFC357B /* Push.swift */; };
+		B50B97994AEF2DF157955EA7 /* SeatControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = A915DD2FE614C6478EFC5EA7 /* SeatControl.swift */; };
 		BD9C280A18CFBA9511D18661 /* MainView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9AF549232EBFE9244D171CC /* MainView.swift */; };
 		C722457323B40C06248274F5 /* ActionsRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D4D0F69C51AF949B658CA03 /* ActionsRow.swift */; };
 		C7E411D38A74664B9674FF34 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 80C4296DFA58CAC143EFD50A /* WidgetKit.framework */; };
@@ -49,7 +51,12 @@
 		DA22B0E963E2F4510EE8BA92 /* settings.json in Resources */ = {isa = PBXBuildFile; fileRef = 0051ACC79F7ACE53B2E471E7 /* settings.json */; };
 		DF07B90CF48C8C66E50C1936 /* ChargingAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CF8F16744D270306EE3E420 /* ChargingAttributes.swift */; };
 		DF58807E2C078DA310D60807 /* ClimateCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55A982A4575BD87D8D02ECB0 /* ClimateCard.swift */; };
-		DFB6B4F21C95ECE331FF1BD1 /* EnergyBlock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51A2A6CB81B7FAE6AFEC6FFE /* EnergyBlock.swift */; };
+		697033500D6CD24E7C81BCDA /* Artwork.swift in Sources */ = {isa = PBXBuildFile; fileRef = A831AF32FA4A042A399197DE /* Artwork.swift */; };
+		AC50BBFA3F70F1D3BAD3A129 /* HealthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D44DA16CA267E9AB0801CD5 /* HealthView.swift */; };
+		AC50BBFA3F70F1D3BAD3A12A /* OilChangePanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D44DA16CA267E9AB0801CD6 /* OilChangePanel.swift */; };
+		8D1083D7CC2093B1027FEFBD /* ControlsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2707693B87F237DE66E7A3A /* ControlsView.swift */; };
+		826EF8E79D50C9109D0779D0 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93D9582C45138D6C69D42F34 /* HomeView.swift */; };
+		86478B04CC9833385C77ABA5 /* Chrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B756A978DAFED64BEB656AC /* Chrome.swift */; };
 		E3A21C1E4490D7F22A68259E /* DiagnosticsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCD11220AAEA5CA8C914F6A2 /* DiagnosticsView.swift */; };
 		F1273E6FA2BB0DF72DC82BB4 /* MyDeepalWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69FB1BE2BBDFDA0ADAF9882D /* MyDeepalWidgets.swift */; };
 		FEAC22B2B2EC27AC1277E518 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12E867453100488214DECA72 /* Components.swift */; };
@@ -96,8 +103,13 @@
 		450F9ADE40F149BD66762032 /* MyDeepalApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyDeepalApp.swift; sourceTree = "<group>"; };
 		462F3B25CA25A01F798637FF /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
 		5063675D3A8A0467FD1CD12D /* DeepalKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = DeepalKit; path = Packages/DeepalKit; sourceTree = SOURCE_ROOT; };
-		51A2A6CB81B7FAE6AFEC6FFE /* EnergyBlock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnergyBlock.swift; sourceTree = "<group>"; };
 		55A982A4575BD87D8D02ECB0 /* ClimateCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClimateCard.swift; sourceTree = "<group>"; };
+		A831AF32FA4A042A399197DE /* Artwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Artwork.swift; sourceTree = "<group>"; };
+		5D44DA16CA267E9AB0801CD5 /* HealthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthView.swift; sourceTree = "<group>"; };
+		5D44DA16CA267E9AB0801CD6 /* OilChangePanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OilChangePanel.swift; sourceTree = "<group>"; };
+		B2707693B87F237DE66E7A3A /* ControlsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlsView.swift; sourceTree = "<group>"; };
+		93D9582C45138D6C69D42F34 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		4B756A978DAFED64BEB656AC /* Chrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chrome.swift; sourceTree = "<group>"; };
 		563F1ECB8EC2D4B2DA71DBE7 /* EnergyModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EnergyModel.swift; sourceTree = "<group>"; };
 		5E00BE4B4C51E8F34B20C122 /* IntentSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntentSupport.swift; sourceTree = "<group>"; };
 		623309E8D4427B1D16005F54 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -116,10 +128,12 @@
 		A849447DF84DD2EBD0506626 /* FixtureLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FixtureLink.swift; sourceTree = "<group>"; };
 		A908C12E32569487FA22EA95 /* ElectricitySettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElectricitySettings.swift; sourceTree = "<group>"; };
 		A915DD2FE614C6478EFC357B /* Push.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Push.swift; sourceTree = "<group>"; };
+		A915DD2FE614C6478EFC5EA7 /* SeatControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeatControl.swift; sourceTree = "<group>"; };
 		AB0A96E38E9A1E815162BB58 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		AF3FBCD8F692C17343B426D6 /* StatusCards.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusCards.swift; sourceTree = "<group>"; };
 		B9AF549232EBFE9244D171CC /* MainView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainView.swift; sourceTree = "<group>"; };
 		BA9A5A681A9CDDDC858FD266 /* SeatsCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeatsCard.swift; sourceTree = "<group>"; };
+		BDDEE296A3E1C5500F9E6262 /* SettingsPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPages.swift; sourceTree = "<group>"; };
 		BDDEE296A3E1C5500F9E6261 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		C8865D169113E5921E2EA7A5 /* ChargingLiveActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChargingLiveActivity.swift; sourceTree = "<group>"; };
 		CD34F5E33FE5C8E1A83BB0F4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -171,6 +185,7 @@
 				450F9ADE40F149BD66762032 /* MyDeepalApp.swift */,
 				4371F5FA653E741D3798F492 /* OBDLink.swift */,
 				A915DD2FE614C6478EFC357B /* Push.swift */,
+				A915DD2FE614C6478EFC5EA7 /* SeatControl.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -272,15 +287,21 @@
 				09A1285DFE4500DBB316018C /* CarOverview.swift */,
 				E299255BB8E673289BBE3A87 /* ChargingView.swift */,
 				55A982A4575BD87D8D02ECB0 /* ClimateCard.swift */,
+				A831AF32FA4A042A399197DE /* Artwork.swift */,
+				5D44DA16CA267E9AB0801CD5 /* HealthView.swift */,
+				5D44DA16CA267E9AB0801CD6 /* OilChangePanel.swift */,
+				B2707693B87F237DE66E7A3A /* ControlsView.swift */,
+				93D9582C45138D6C69D42F34 /* HomeView.swift */,
+				4B756A978DAFED64BEB656AC /* Chrome.swift */,
 				12E867453100488214DECA72 /* Components.swift */,
 				A5D6E8C48BF3023C001E10C9 /* ControlSheet.swift */,
 				DCD11220AAEA5CA8C914F6A2 /* DiagnosticsView.swift */,
 				A908C12E32569487FA22EA95 /* ElectricitySettings.swift */,
-				51A2A6CB81B7FAE6AFEC6FFE /* EnergyBlock.swift */,
 				9F4AD8CF2D990417513B6A75 /* EnergyView.swift */,
 				B9AF549232EBFE9244D171CC /* MainView.swift */,
 				623309E8D4427B1D16005F54 /* RootView.swift */,
 				BA9A5A681A9CDDDC858FD266 /* SeatsCard.swift */,
+				BDDEE296A3E1C5500F9E6262 /* SettingsPages.swift */,
 				BDDEE296A3E1C5500F9E6261 /* SettingsView.swift */,
 				DEB83CAF95BBCDB10D4A1EF5 /* SignInView.swift */,
 				AF3FBCD8F692C17343B426D6 /* StatusCards.swift */,
@@ -439,13 +460,18 @@
 				DF07B90CF48C8C66E50C1936 /* ChargingAttributes.swift in Sources */,
 				4A9A500BB25437BECE6E834D /* ChargingView.swift in Sources */,
 				DF58807E2C078DA310D60807 /* ClimateCard.swift in Sources */,
+				697033500D6CD24E7C81BCDA /* Artwork.swift in Sources */,
+				AC50BBFA3F70F1D3BAD3A129 /* HealthView.swift in Sources */,
+				AC50BBFA3F70F1D3BAD3A12A /* OilChangePanel.swift in Sources */,
+				8D1083D7CC2093B1027FEFBD /* ControlsView.swift in Sources */,
+				826EF8E79D50C9109D0779D0 /* HomeView.swift in Sources */,
+				86478B04CC9833385C77ABA5 /* Chrome.swift in Sources */,
 				FEAC22B2B2EC27AC1277E518 /* Components.swift in Sources */,
 				01396A1F602FA4A92DD11A86 /* ControlKey.swift in Sources */,
 				20F5EE404F32DD082FB82E6E /* ControlSheet.swift in Sources */,
 				44269BC50CAF746DECF8D67F /* DiagnosticsModel.swift in Sources */,
 				E3A21C1E4490D7F22A68259E /* DiagnosticsView.swift in Sources */,
 				5687E6662446E43C5FDC5784 /* ElectricitySettings.swift in Sources */,
-				DFB6B4F21C95ECE331FF1BD1 /* EnergyBlock.swift in Sources */,
 				A6BEE0E0D24DB2C5B73F5A5F /* EnergyModel.swift in Sources */,
 				0AD7EB95E40669DD047C9E78 /* EnergyView.swift in Sources */,
 				757881D61476EB5C65446FE1 /* FixtureAPI.swift in Sources */,
@@ -455,8 +481,10 @@
 				1645A25094591D9FBEDA19EB /* MyDeepalApp.swift in Sources */,
 				FEDFEFC14E88B5D136FD2506 /* OBDLink.swift in Sources */,
 				B50B97994AEF2DF157955871 /* Push.swift in Sources */,
+				B50B97994AEF2DF157955EA7 /* SeatControl.swift in Sources */,
 				34FDE5E799C4167CE0B0D875 /* RootView.swift in Sources */,
 				C98FB795C4A68C4F7B40BF9B /* SeatsCard.swift in Sources */,
+				247FC3CAF24DA7E136C7DB3A /* SettingsPages.swift in Sources */,
 				247FC3CAF24DA7E136C7DB39 /* SettingsView.swift in Sources */,
 				A49EE95FA2DAFC0767406323 /* SignInView.swift in Sources */,
 				9AC099C24611BE2625974ADD /* StatusCards.swift in Sources */,

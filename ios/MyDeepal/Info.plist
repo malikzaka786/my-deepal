@@ -42,8 +42,13 @@
 	<true/>
 	<key>ServiceURL</key>
 	<string>$(SERVICE_URL)</string>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>$(PRODUCT_BUNDLE_IDENTIFIER).refresh</string>
+	</array>
 	<key>UIBackgroundModes</key>
 	<array>
+		<string>fetch</string>
 		<string>remote-notification</string>
 		<string>bluetooth-central</string>
 	</array>

@@ -339,7 +339,7 @@ extension EnergyTests {
         #expect(visit.fuelPoints == nil)
     }
 
-    @Test func intermediateChangesInvalidateFlatEndpoints() throws {
+    @Test func onlyEngineOrRefuelEvidenceOverridesZeroPetrol() throws {
         let begin = report(0, 100, 80)
         let end = report(240, 105, 75)
         let cases: [(EnergyReading, DriveFuel.Status)] = [
@@ -357,11 +357,25 @@ extension EnergyTests {
         ]
         for (middle, expected) in cases {
             let drive = try #require(log([begin, middle, end]).visits.first)
-            #expect(!drive.includedInEV)
+            // Patchy readings still show a battery drop and 0% petrol. A running engine or a refill does not.
+            #expect(drive.likelyEV == (expected != .engine && expected != .possibleRefuel))
+            #expect(drive.likelyEV == (drive.fuelPoints == 0))
             #expect(drive.fuel?.status == expected)
         }
         let changed = log([begin, report(120, 102, 78, on: true), report(240, 105, 75, 59)])
         #expect(changed.visits.first?.fuel?.status == .changed)
+        #expect(changed.visits.first?.includedInEV == false)
+    }
+
+    @Test func evDrivesAddUpToTheBatteryUseWhenAllDrivesShowZeroPetrol() throws {
+        let day = DateInterval(start: date(0), end: date(86_400))
+        // Reports 20 minutes apart: too sparse for the strict check, yet the totals say 15% battery and 0% petrol.
+        let energy = log([report(0, 100, 80), report(120, 102, 78, on: true), report(1320, 112, 65)])
+        let all = EnergySummary(energy.visits, in: day)
+        let ev = EnergySummary(energy.visits.filter(\.includedInEV), in: day)
+        #expect(all.points == 15 && all.fuelPoints == 0)
+        #expect(ev.points == all.points && ev.fuelPoints == 0)
+        #expect(energy.visits.allSatisfy { !$0.petrolOnly })
     }
 
     @Test func splitDrivesAroundARefillAndChargeWithoutNettingThem() throws {
@@ -392,15 +406,16 @@ extension EnergyTests {
         #expect(stops.first?.before == 20 && stops.first?.after == 61)
     }
 
-    @Test func requireMeaningfulDistanceBatteryDropAndCoverage() throws {
+    @Test func evNeedsABatteryDropAndKnownZeroPetrol() throws {
         let start = report(0, 100, 80)
         let moving = report(120, 102, 78, on: true)
         let end = report(300, 105, 75)
-        for rows in [[start, moving], [moving, end], [start, moving, report(800, 105, 75)],
-                     [start, report(120, 100, 79, on: true), report(300, 100, 78)],
-                     [start, moving, report(300, 105, 81)], [start, report(800, 105, 75)],
-                     [start, report(240, 105, 75, charge: .scheduled)],
-                     [row(0, 80, km: 100), moving, end], [start, moving, row(300, 75, km: 105)]] {
+        for rows in [[start, moving, report(800, 105, 75)], [start, report(800, 105, 75)],
+                     [start, report(120, 100, 79, on: true), report(300, 100, 78)]] {
+            #expect(log(rows).visits.contains { $0.likelyEV })
+        }
+        for rows in [[start, moving, report(300, 105, 81)], [start, report(240, 105, 75, charge: .scheduled)],
+                     [start, moving, row(300, 75, km: 105)]] {
             #expect(log(rows).visits.allSatisfy { !$0.includedInEV })
         }
         let morning = log([start, report(36_000, 100, 80, on: true), report(36_180, 105, 75)])
@@ -413,5 +428,58 @@ extension EnergyTests {
         #expect(gapLog.visits.first?.includedInEV == false)
         gapLog.merge([moving], now: date(600))
         #expect(gapLog.visits.first?.likelyEV == true)
+    }
+
+    private func fuelRow(_ seconds: Int, _ level: Double, _ fuel: Int, km: Double, on: Bool = true, engine: Bool = false) -> EnergyReading {
+        EnergyReading(t: base + seconds, percent: level, power: on, charge: .unplugged, odometerKm: km,
+                      driveReportedAt: base + seconds, fuelPercent: fuel, engineRunning: engine)
+    }
+
+    @Test func petrolOnlyNeedsFuelUseAndNoBatteryDrop() throws {
+        func drive(_ levels: [Double], _ fuel: [Int], engine: Bool = true, finished: Bool = true) throws -> EnergyVisit {
+            var rows = [fuelRow(0, levels[0], fuel[0], km: 100, on: false)]
+            for i in 1..<levels.count {
+                rows.append(fuelRow(i * 300, levels[i], fuel[i], km: 100 + Double(i) * 5,
+                                    on: !finished || i < levels.count - 1, engine: engine))
+            }
+            return try #require(log(rows).visits.first)
+        }
+        #expect(try drive([50, 50, 51, 51], [60, 59, 58, 58]).petrolOnly)
+        #expect(try drive([50, 50, 50, 50], [60, 59, 58, 58], engine: false).petrolOnly)
+        #expect(try !drive([50, 49, 51, 51], [60, 59, 58, 58]).petrolOnly) // the battery fell on the way
+        #expect(try !drive([50, 48, 46, 45], [60, 60, 60, 60], engine: false).petrolOnly)
+        #expect(try !drive([50, 50, 50, 50], [60, 60, 60, 60]).petrolOnly) // engine seen, but no measurable fuel
+        #expect(try !drive([50, 50, 50, 50], [60, 58, 70, 69]).petrolOnly) // a refill hides use
+        #expect(try !drive([50, 50, 50, 50], [60, 59, 58, 58], finished: false).petrolOnly) // partial
+    }
+
+    @Test func markingAPetrolDriveAsEVRemovesItFromPetrolOnly() throws {
+        var energy = log([fuelRow(0, 50, 60, km: 100, on: false), fuelRow(300, 50, 59, km: 105, engine: true),
+                          fuelRow(600, 50, 58, km: 110, on: false)])
+        let visit = try #require(energy.visits.first)
+        #expect(visit.petrolOnly)
+        energy.setMode(visit.id, .electric)
+        #expect(energy.visits.first?.petrolOnly == false)
+    }
+
+    @Test func recoveredDistanceIsNeverPetrolOnly() throws {
+        let energy = log([fuelRow(0, 50, 60, km: 100, on: false), fuelRow(20_000, 50, 55, km: 140, on: false)])
+        let visit = try #require(energy.visits.first)
+        #expect(visit.gap != nil)
+        #expect(!visit.petrolOnly)
+    }
+
+    @Test func summaryKeepsUnknownApartFromZeroAndCountsDistanceOnce() throws {
+        let day = DateInterval(start: date(0), duration: 86_400)
+        let before = DateInterval(start: date(-86_400), duration: 86_400)
+        #expect(EnergySummary([], in: day).points == nil)
+        #expect(EnergySummary([], in: day).fuelPoints == nil)
+        let energy = log([row(-1200, 80, km: 10), row(-900, 80, true, km: 10), row(300, 76, true, km: 20), row(500, 74, km: 24)])
+        let today = EnergySummary(energy.visits, in: day), yesterday = EnergySummary(energy.visits, in: before)
+        #expect(today.distance == 14)
+        #expect(yesterday.distance == nil)
+        #expect((today.points ?? 0) + (yesterday.points ?? 0) == 6)
+        #expect(today.fuelPoints == nil)
+        #expect(today.fuelIncomplete)
     }
 }

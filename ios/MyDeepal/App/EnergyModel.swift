@@ -20,7 +20,9 @@ final class EnergyModel {
         self.api = api
         #if DEBUG
         if AppEnvironment.isFixtureMode {
-            if !ProcessInfo.processInfo.arguments.contains("unpriced") {
+            if ProcessInfo.processInfo.arguments.contains("unrated") {
+                log.rate = ElectricityRate(capacity: 27.28, price: nil, currency: "PKR")
+            } else if !ProcessInfo.processInfo.arguments.contains("unpriced") {
                 log.rate = ElectricityRate(capacity: 27.28, price: 48.5, currency: "PKR",
                                            tankCapacity: 44.9, fuelPrice: 301)
             }

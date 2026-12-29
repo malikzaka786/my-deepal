@@ -411,36 +411,19 @@ private extension View {
 
 private struct SampleCar: View {
     @Environment(\.dismiss) private var dismiss
-    @AppStorage(DashboardTheme.key) private var theme = DashboardTheme.compact
-    @State private var showSettings = false
     @State private var model = CarModel()
-    @State private var section = 0
 
     var body: some View {
-        TabView(selection: $section) {
-            Tab(theme == .studio ? "Home" : "Car", systemImage: "car.side.fill", value: 0) {
-                MainView(model: model, showSettings: $showSettings) { section = 1 }
-            }
-            if theme == .studio {
-                Tab("Controls", systemImage: "slider.horizontal.3", value: 2) {
-                    MainView(model: model, showSettings: $showSettings, controlsOnly: true) { section = 1 }
-                }
-            }
-            Tab("Energy", systemImage: "bolt.fill", value: 1) { EnergyView(model: model) }
-        }
-        .modifier(DashboardSession(model: model, showSettings: $showSettings, carVisible: section == 0 || section == 2))
-        .onChange(of: theme) { _, value in
-            if value != .studio && section == 2 { section = 0 }
-        }
-        .safeAreaInset(edge: .top) {
+        VStack(spacing: 0) {
             HStack {
                 Text("Sample car · Offline").font(.subheadline.weight(.medium))
                 Spacer()
-                Button("Exit preview") { dismiss() }
-            }.padding(.horizontal).frame(minHeight: 44).background(.bar)
+                Button("Exit preview") { dismiss() }.frame(minHeight: 44)
+            }
+            .padding(.horizontal).background(.bar)
+            Dashboard(model: model)
         }
         .onAppear { model.explore() }
-        .task { await model.energy.refresh() }
         .appAppearance()
     }
 }

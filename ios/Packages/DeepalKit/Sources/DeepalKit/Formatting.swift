@@ -34,6 +34,8 @@ public enum Format {
     public static func psiValue(bar: Double) -> Int { Int((bar * psiPerBar).rounded()) }
     public static func psi(bar: Double) -> String { "\(psiValue(bar: bar)) psi" }
     public static func bar(psi: Int) -> Double { Double(psi) / psiPerBar }
+    /// 2.77 -> "2.8". The unit is set apart on screen.
+    public static func barValue(_ bar: Double) -> String { String(format: "%.1f", bar) }
 
     public static func amps(_ value: Double) -> String { String(format: "%.1f A", value) }
 
@@ -57,6 +59,41 @@ public enum Format {
         let hours = (minutes + 30) / 60
         if hours < 24 { return "\(hours) h ago" }
         return "\((hours + 12) / 24) d ago"
+    }
+
+    /// "Today" or "Yesterday" by the calendar, not by elapsed hours. Nil for any other day, which shows its date.
+    public static func relativeDay(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String? {
+        if calendar.isDate(date, inSameDayAs: now) { return "Today" }
+        guard let yesterday = calendar.date(byAdding: .day, value: -1, to: now) else { return nil }
+        return calendar.isDate(date, inSameDayAs: yesterday) ? "Yesterday" : nil
+    }
+
+    /// "Today, 25 Dec", "Yesterday, 24 Dec", "Wed, 23 Dec"; other years add the year.
+    public static func dayHeading(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        "\(relativeDay(date, now: now, calendar: calendar) ?? part("EEE", date, calendar)), \(shortDay(date, now: now, calendar: calendar))"
+    }
+
+    /// "23 Dec", or "23 Dec 2025" outside this year.
+    public static func shortDay(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        part(calendar.isDate(date, equalTo: now, toGranularity: .year) ? "d MMM" : "d MMM yyyy", date, calendar)
+    }
+
+    private static func part(_ pattern: String, _ date: Date, _ calendar: Calendar) -> String {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = calendar
+        f.timeZone = calendar.timeZone
+        f.dateFormat = pattern
+        return f.string(from: date)
+    }
+
+    /// 9337.3 -> "9,337.3".
+    public static func tenths(_ value: Double) -> String { grouped(value, 1) }
+    /// 10000 -> "10,000 km".
+    public static func groupedKm(_ value: Double) -> String { grouped(value, 0) + " km" }
+
+    private static func grouped(_ value: Double, _ digits: Int) -> String {
+        value.formatted(.number.locale(Locale(identifier: "en_US")).precision(.fractionLength(digits)))
     }
 
     /// "updated 2 min ago", or "updated just now". nil -> "not read yet".

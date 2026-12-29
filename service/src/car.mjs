@@ -193,6 +193,20 @@ export class Car extends DurableObject {
     return vehicle;
   }
 
+  /** Cars saved before `driveSide` existed read it from the account once. It only affects the picture, so errors wait for the next read. */
+  async withDriveSide(client, vehicle) {
+    if (vehicle.driveSide !== undefined) return vehicle;
+    try {
+      const listed = (await client.getVehicles()).find(v => v.carId === vehicle.carId);
+      const next = { ...vehicle, driveSide: listed?.driveSide ?? null };
+      await this.store.put('vehicle', next);
+      return next;
+    } catch (err) {
+      this.diagnostic('[drive side]', err.message);
+      return vehicle;
+    }
+  }
+
   /**
    * The function list Changan's own app uses to decide which buttons to show for this car.
    * A cloud read; the car is not contacted. Read once a day, an hour after a failure.
@@ -385,7 +399,7 @@ export class Car extends DurableObject {
     let meta = await this.meta();
     let report;
     try {
-      const vehicle = await this.vehicle(client);
+      const vehicle = await this.withDriveSide(client, await this.vehicle(client));
       await this.functions();
       let live = null;
       let rest = null;
@@ -405,7 +419,7 @@ export class Car extends DurableObject {
       }
 
       const prev = state;
-      state = buildState({ live, rest, prev, now, receivedAt:seconds(),
+      state = buildState({ live, rest, prev, now, receivedAt:seconds(), driveSide:vehicle.driveSide,
         mqttExpected:DeepalClient.isMqttVehicle(vehicle.protocolType) });
       const settings = await this.getSettings();
       const { alerts, memory } = evaluate(prev, state, (await this.store.get('memory')) || {}, settings, now);
@@ -468,7 +482,7 @@ export class Car extends DurableObject {
       push: apnsConfigured(this.env),
       hasPin: Boolean(await this.store.get('pin')),
       vehicle: vehicle
-        ? { name: vehicle.nickName || vehicle.seriesName, series: vehicle.seriesName, plate: vehicle.licensePlate, imageUrl: vehicle.imageUrl }
+        ? { name: vehicle.nickName || vehicle.seriesName, series: vehicle.seriesName, plate: vehicle.licensePlate, imageUrl: vehicle.imageUrl, driveSide: vehicle.driveSide ?? null }
         : null,
       capabilities: this.hosted ? { ...caps,lock:false,windows:false,trunk:false } : caps,
       // Older apps must still hide these buttons. Only upgraded native clients use this field.

@@ -28,8 +28,18 @@ final class CarModel {
     private(set) var diagnostics = DiagnosticsModel.make()
 
     // Alerts and settings
-    private(set) var events: [ServiceEvent] = []
+    var events: [ServiceEvent] { serviceEvents + oilReminders.map(\.event) }
+    private var serviceEvents: [ServiceEvent] = []
+    private var oilReminders: [OilReminder] = []
     private(set) var eventsFailed = false
+    private var eventsLoaded = false
+
+    /// Why the alert list is empty, when it is.
+    enum AlertsPhase { case loading, failed, ready }
+    var alertsPhase: AlertsPhase {
+        if eventsFailed || (!eventsLoaded && loadError != nil) { return .failed }
+        return eventsLoaded || !isConfigured ? .ready : .loading
+    }
     private(set) var settings: ServiceSettings?
     private(set) var settingsFailed = false
 
@@ -52,11 +62,16 @@ final class CarModel {
     private(set) var stopQueued = false
     private(set) var climateIssue: String?
     @ObservationIgnored private var climateRefresh: Task<Void, Never>?
+    /// The last request the car did not confirm in time. Its answer can still come later.
+    @ObservationIgnored private var unconfirmedClimate: ClimateRequest?
     @ObservationIgnored private var followUpTask: Task<Void, Never>?
     @ObservationIgnored private var settingsTask: Task<Void, Never>?
     @ObservationIgnored private var pendingPatch: SettingsPatch?
     @ObservationIgnored private var targetEdited = false
     @ObservationIgnored private var didFirstSuccess = false
+    @ObservationIgnored private var lockTask: Task<Void, Never>?
+    @ObservationIgnored private var justOpened = false
+    @ObservationIgnored private var lastOpenRefresh: Date?
 
     @ObservationIgnored var onFirstSuccess: (() -> Void)?
     @ObservationIgnored var onStateApplied: ((ServiceState, ServiceSettings?) -> Void)?
@@ -68,7 +83,12 @@ final class CarModel {
         return (p.heatC, p.coolC)
     }
 
+    @ObservationIgnored private(set) lazy var seats = SeatControl(model: self)
+
     var vehicleName: String { state?.vehicle?.name ?? "My Deepal" }
+
+    /// The last oil change milestone recorded as done, 0 when unknown. Nothing in the app writes it yet.
+    static let oilDoneKey = "oilServiceDoneKm"
 
     private(set) var isSample = false
     private var generation = UUID()
@@ -90,14 +110,24 @@ final class CarModel {
             state = cached.state
             syncTarget(from: cached.state)
         }
+        if !AppEnvironment.isFixtureMode { oilReminders = store.oilReminders }
+        if isConfigured { seats.restoreTimer() }
+        if !eventsLoaded, !AppEnvironment.isFixtureMode, let cached = store.cachedEvents() {
+            serviceEvents = cached
+            eventsLoaded = true
+        }
     }
 
     /// After the address or token changed in Settings.
     func reconfigure() async {
+        seats.reset()
         stopQueued = false
         climateRequest = nil
         climateIssue = nil
+        unconfirmedClimate = nil
         climateRefresh?.cancel()
+        lockTask?.cancel()
+        lockTask = nil
         targetEdited = false
         configure()
         onConfigChanged?()
@@ -121,18 +151,19 @@ final class CarModel {
         defer { if id == generation { isLoading = false } }
         do {
             let config = store.config
+            async let alerts: Void = loadEvents(api) // Alongside the state, not after it.
             let fresh = try await api.state()
             guard id == generation, config == store.config else { return }
             loadError = nil
             loadErrorIsAuth = false
             apply(fresh)
+            if justOpened { refreshOnOpen() }
             if !didFirstSuccess {
                 didFirstSuccess = true
                 onFirstSuccess?()
             }
-            async let ev: Void = loadEvents(api)
-            async let st: Void = loadSettingsIfNeeded(api)
-            _ = await (ev, st)
+            await loadSettingsIfNeeded(api)
+            await alerts
         } catch is CancellationError {
             // A newer refresh replaced this one.
         } catch {
@@ -146,22 +177,25 @@ final class CarModel {
         }
     }
 
-    /// For a silent push: refresh the cache and widgets, then report back.
+    /// For a silent push or iOS's own background time: refresh the cache and widgets, and give any reminder that is due.
     func backgroundRefresh() async {
         configure()
         await load()
+        await seats.finishDueTimer()
     }
 
     private func loadEvents(_ api: any ServiceAPI) async {
+        let id = generation, config = store.config
         do {
-            let id = generation
-            let results = try await api.events(limit: 20)
-            guard id == generation else { return }
-            events = results
+            let results = try await api.events(limit: 100) // All the service keeps.
+            guard id == generation, config == store.config else { return }
+            serviceEvents = results
+            eventsLoaded = true
             eventsFailed = false
+            if !isSample, !AppEnvironment.isFixtureMode { store.saveEvents(results) }
         } catch is CancellationError {
         } catch {
-            eventsFailed = true
+            if id == generation, !Task.isCancelled { eventsFailed = true }
         }
     }
 
@@ -185,7 +219,42 @@ final class CarModel {
         }
     }
 
+    /// Only stops repeated requests while switching apps. The service itself wakes the car at most once every
+    /// 5 minutes, and between wakes a refresh still reads whatever the car last reported.
+    private static let openInterval: TimeInterval = 60
+
+    /// Opening the app asks the car for a new reading, like tapping "Updated", unless the last one is recent.
+    /// Nobody asked for this one, so it stays quiet: the reading age already shows whether it worked.
+    private func refreshOnOpen() {
+        justOpened = false
+        guard !isSample, let state, state.session == .ok else { return }
+        let now = Date.now
+        if state.locked != nil, let read = state.updatedAt, now.timeIntervalSince1970 - TimeInterval(read) < Self.openInterval { return }
+        if let last = lastOpenRefresh, now.timeIntervalSince(last) < Self.openInterval { return }
+        lastOpenRefresh = now
+        Task { await run(.refresh, quiet: true) }
+    }
+
+    /// A new reading can arrive without the lock status. The car is awake by then, and within its wake limit the
+    /// service answers another refresh by only reading again, so ask a few more times.
+    private func readLockAgain() {
+        guard lockTask == nil else { return }
+        lockTask = Task { [weak self] in
+            for delay in [3, 6, 10] {
+                try? await Task.sleep(for: .seconds(delay))
+                guard !Task.isCancelled, let self, self.state?.locked == nil else { break }
+                await self.run(.refresh, quiet: true)
+            }
+            if !Task.isCancelled { self?.lockTask = nil }
+        }
+    }
+
+    /// A lock command makes the known status out of date until the car reports again.
+    func forgetLock() { state?.locked = nil }
+
     func pollWhileVisible() async {
+        refreshOnOpen() // From the saved reading, so the car is asked without waiting for the service's copy first.
+        justOpened = true // Nothing saved yet: `load` asks once it has a reading.
         await load()
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(30))
@@ -194,8 +263,11 @@ final class CarModel {
         }
     }
 
-    private func apply(_ fresh: ServiceState) {
+    private func apply(_ reading: ServiceState) {
+        let fresh = reading.keepingLock(from: state)
+        remindOfOilChange(fresh.odometerKm, previous: state?.odometerKm)
         state = fresh
+        seats.update(from: fresh)
         if let id = climateRequest?.id, !isBusy("climate"), fresh.climate?.failedRequestId == id {
             climateRequest = nil
             climateIssue = "Climate request failed. Check the car."
@@ -206,6 +278,10 @@ final class CarModel {
             climateIssue = nil
             climateRefresh?.cancel()
         }
+        if let late = unconfirmedClimate, late.confirmed(by: fresh.climate) {
+            unconfirmedClimate = nil
+            climateIssue = nil
+        }
         syncTarget(from: fresh)
         if !isSample, !AppEnvironment.isFixtureMode, let data = try? JSONEncoder().encode(fresh) {
             store.saveState(json: data)
@@ -213,6 +289,16 @@ final class CarModel {
         }
         if !isSample { energy.observe(fresh) }
         onStateApplied?(fresh, settings)
+    }
+
+    /// Adds the reminder to the alerts and shows it as a notification, once for each 5,000 km milestone.
+    private func remindOfOilChange(_ km: Double?, previous: Double?) {
+        guard !isSample else { return }
+        let done = UserDefaults.standard.double(forKey: Self.oilDoneKey)
+        guard let reminder = OilReminder(odometerKm: km, previousKm: previous, completedKm: done > 0 ? done : nil, sent: oilReminders) else { return }
+        oilReminders.append(reminder)
+        if !AppEnvironment.isFixtureMode { store.oilReminders = oilReminders }
+        PushCoordinator.show(reminder.event)
     }
 
     private func syncTarget(from s: ServiceState) {
@@ -227,14 +313,14 @@ final class CarModel {
     /// Sends a command, shows progress, then the service's answer in plain words, and applies the returned state.
     /// Returns that answer too, for a caller that shows it somewhere other than the toast.
     @discardableResult
-    func run(_ command: Command, key: String? = nil, wait: Int? = nil, showing value: Int? = nil) async -> (text: String, ok: Bool)? {
+    func run(_ command: Command, key: String? = nil, wait: Int? = nil, showing value: Int? = nil, quiet: Bool = false) async -> (text: String, ok: Bool)? {
         guard let api else {
             let text = "Set the service address and token in Settings first."
             showToast(text, isError: true)
             return (text, false)
         }
         if usesSecureControls, let action = command.protectedAction {
-            if controlAction == nil { controlAction = action }
+            askControl(action)
             return nil
         }
         let key = key ?? command.type
@@ -254,10 +340,12 @@ final class CarModel {
             let response = try await api.command(command, waitSeconds: wait)
             guard config == store.config else { return nil }
             if command.type == "climate" { climateRequest?.id = response.climateRequestId }
+            if case .lock = command { forgetLock() }
             if let newState = response.state { apply(newState) }
+            if command.type == "refresh", response.ok, state?.locked == nil { readLockAgain() }
             let text = response.summary(for: command)
             let ok = response.isDone || response.isPending
-            showToast(text, isError: !ok)
+            if !quiet { showToast(text, isError: !ok) }
             if response.error == .pinRequired { pinPrompt = true }
             if command.type != "climate" && (response.isPending || (["refresh", "chargeLimit", "chargeSchedule"].contains(command.type) && response.isDone)) { scheduleFollowUp() }
             return (text, ok)
@@ -265,9 +353,32 @@ final class CarModel {
             return nil
         } catch {
             let text = Self.words(error)
-            showToast(text, isError: true)
+            if !quiet { showToast(text, isError: true) }
             return (text, false)
         }
+    }
+
+    /// The service only adds or removes a charging schedule, so an edit is both, and the new one is sent only after
+    /// the car reports the old one gone. The outcome says which of the two happened.
+    func replaceChargeSchedule(with window: ChargeWindow, timeZone: String) async -> (text: String, ok: Bool)? {
+        guard let old = state?.battery?.schedule?.revision, !isBusy("schedule") else { return nil }
+        busy.insert("schedule")
+        defer { busy.remove("schedule") }
+        let config = store.config
+        let removal = Command.chargeSchedule(enabled: false, start: nil, end: nil, timeZone: nil, revision: old)
+        guard let removed = await run(removal, key: "battery") else { return nil }
+        guard removed.ok else { return ("Schedule not changed. " + removed.text, false) }
+        for _ in 0..<8 {
+            guard config == store.config else { return nil }
+            if let plan = state?.battery?.schedule, plan.enabled == false, let revision = plan.revision {
+                let saved = await run(window.command(revision: revision, timeZone: timeZone), key: "battery")
+                if saved?.ok == true { return saved }
+                return ("The old schedule was removed, but the new one was not saved. " + (saved?.text ?? "Set it again."), false)
+            }
+            try? await Task.sleep(for: .seconds(5))
+            await load()
+        }
+        return ("The car has not confirmed removing the old schedule, so the new one was not sent. Refresh and check it.", false)
     }
 
     /// A "pending" answer means the car is still working; look again shortly.
@@ -296,6 +407,7 @@ final class CarModel {
         guard climateRequest == nil || (!on && climateRequest?.on == true) else { return }
         climateRefresh?.cancel()
         climateIssue = nil
+        unconfirmedClimate = nil
         let config = store.config
         climateRequest = ClimateRequest(on: on)
         let reply = await run(.climate(on: on, tempC: on ? targetC : nil), key: "climate", wait: 6)
@@ -324,25 +436,21 @@ final class CarModel {
         climateRefresh = Task { [weak self] in
             for delay in [5, 6, 10, 15, 25] {
                 try? await Task.sleep(for: .seconds(delay))
-                guard !Task.isCancelled, self?.climateRequest == request else { return }
-                await self?.load()
+                guard !Task.isCancelled, let self, self.climateRequest == request else { return }
+                // Ask the car, because the service's saved copy can stay old for minutes. Not awaited: a wake can
+                // take a minute, and Stop must become available again in time.
+                Task { await self.run(.refresh, quiet: true) }
+                await self.load()
             }
             guard !Task.isCancelled, self?.climateRequest == request else { return }
             self?.climateRequest = nil
-            self?.climateIssue = on ? "Start unconfirmed. Check the car." : "Stop unconfirmed. Check the car."
+            self?.unconfirmedClimate = request
+            self?.climateIssue = on ? "Start not confirmed. Check the car." : "Stop not confirmed. Check the car, or tap Stop again."
         }
     }
 
     func setSteeringHeat(on: Bool) async {
         await run(.steeringHeat(on: on), key: "steering", showing: on ? 1 : 0)
-    }
-
-    func setSeat(driver: Int? = nil, passenger: Int? = nil) async {
-        await run(.seatHeat(driver: driver, passenger: passenger), key: driver != nil ? "seat.driver" : "seat.passenger", showing: driver ?? passenger)
-    }
-
-    func setSeatVent(driver: Int? = nil, passenger: Int? = nil) async {
-        await run(.seatVent(driver: driver, passenger: passenger), key: driver != nil ? "vent.driver" : "vent.passenger", showing: driver ?? passenger)
     }
 
     // MARK: Toasts
@@ -391,6 +499,12 @@ final class CarModel {
         }
     }
 
+    /// Opens the popup for a protected action. It fades in by itself, without the system's slide.
+    func askControl(_ action: ProtectedAction) {
+        guard controlAction == nil else { return }
+        withoutAnimation { controlAction = action }
+    }
+
     func savePIN(_ pin: String) async throws {
         guard let api else { throw APIError.notConfigured }
         guard !ConfigStore.isCommunity else { throw APIError.notConfigured }
@@ -412,24 +526,31 @@ final class CarModel {
 
     private func clearOwner(deleteLocal: Bool = false) async {
         generation = UUID()
+        lockTask?.cancel()
+        lockTask = nil
         followUpTask?.cancel()
         climateRefresh?.cancel()
         settingsTask?.cancel()
         toastTask?.cancel()
         pendingPatch = nil
         settings = nil
-        events = []
+        serviceEvents = []
+        oilReminders = []
+        eventsLoaded = false
         state = nil
         toast = nil
         climateRequest = nil
         climateIssue = nil
+        unconfirmedClimate = nil
         targetC = 24
         targetEdited = false
         stopQueued = false
         optimistic = [:]
         busy = []
+        seats.reset()
         isLoading = false
         didFirstSuccess = false
+        lastOpenRefresh = nil
         loadError = nil
         focusAlerts = false
         controlAction = nil

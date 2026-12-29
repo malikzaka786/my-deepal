@@ -1,357 +1,114 @@
 import DeepalKit
 import SwiftUI
-import UIKit
 
+/// A short list of topics. Each row shows its current value, and opens a page of its own.
 struct SettingsView: View {
-    @Bindable var model: CarModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var urlText = ""
-    @State private var tokenText = ""
-    @State private var pin = ""
-    @State private var pinMessage: String?
-    @State private var pinFailed = false
-    @State private var savingPIN = false
-    @State private var notificationStatus = ""
-    @State private var showSignIn = false
-    @State private var confirmSignOut = false
-    @State private var deleting = false
-    @State private var signOutError: String?
-    @State private var showRate = false
-    @State private var setupControls = false
+    let model: CarModel
+    @State private var path = Self.startPath
     @AppStorage(Appearance.key) private var appearance = Appearance.system.rawValue
-    private let store = AppEnvironment.store
+    @Environment(\.dismiss) private var dismiss
+
+    enum Page: String, Hashable { case account, charging, costs, climate, access, dongle, alerts, limits, appearance, service, about }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    if model.state?.battery != nil {
-                        NavigationLink { ChargingView(model: model) } label: {
-                            Label("Charging", systemImage: "bolt.car.fill")
-                        }
-                    }
-                    Button { showRate = true } label: {
-                        LabeledContent {
-                            Text(model.energy.log.rate?.currency ?? "Set up")
-                        } label: {
-                            Label("Energy costs", systemImage: "bolt.fill")
-                        }
-                    }
-                    .disabled(!model.isConfigured)
+        NavigationStack(path: $path) {
+            SettingsForm {
+                Section { NavigationLink(value: Page.account) { account } }
+                Section("Car") {
+                    if model.state?.battery != nil { row(.charging, "Charging", "bolt.car") }
+                    row(.costs, "Energy costs", "bolt", model.energy.log.rate?.currency ?? "Set up").disabled(!model.isConfigured)
+                    row(.climate, "Climate presets", "fan", model.settings.map { "\($0.heatC)° / \($0.coolC)°" })
+                    if hasAccess { row(.access, "Vehicle access", "lock.shield") }
+                    row(.dongle, "OBD dongle", "cable.connector", AppServices.shared.diagnostics.isSetUp ? "Set up" : "None")
                 }
-                .listRowBackground(Theme.surface)
-                if let s = model.settings {
-                    alertsSection(s)
-                    thresholdsSection(s)
-                    presetsSection(s)
-                } else {
-                    Section {
-                        if model.settingsFailed {
-                            Label("Could not load the alert settings", systemImage: "wifi.exclamationmark")
-                                .foregroundStyle(Theme.warn)
-                            Button("Retry") { Task { await model.loadSettings() } }
-                        } else if model.isConfigured {
-                            HStack(spacing: 10) {
-                                ProgressView()
-                                Text("Loading settings…").foregroundStyle(Theme.muted)
-                            }
-                        } else {
-                            Label("Set the service address and token below first.", systemImage: "info.circle")
-                                .foregroundStyle(Theme.muted)
-                        }
-                    }
-                    .listRowBackground(Theme.surface)
+                Section("Alerts") {
+                    row(.alerts, "Notifications", "bell", model.settings.map(alertCount))
+                    row(.limits, "Alert limits", "slider.horizontal.3")
                 }
-                if model.usesSecureControls, let flags = model.state?.secureControls,
-                   flags.lock == true || flags.windows == true || flags.trunk == true {
-                    Section {
-                        Button { setupControls = true } label: {
-                            Label("Set up control PIN", systemImage: "lock.shield")
-                        }
-                    } header: { Text("Vehicle access") } footer: {
-                        Text("Verify your Changan PIN on this phone. Face ID or Touch ID confirms each action. Change your PIN in the official app.")
-                    }
-                    .listRowBackground(Theme.surface)
-                } else if !ConfigStore.isCommunity { pinSection }
-                accountSection
-                if !ConfigStore.isCommunity { serviceSection }
-                obdSection
-                Section {
-                    LabeledContent("Notifications", value: notificationStatus)
-                    if let push = model.state?.push {
-                        LabeledContent("Service push", value: push ? "Ready" : "Not set up")
-                    }
-                    Button("Open iOS notification settings") {
-                        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-                            UIApplication.shared.open(url)
-                        }
-                    }
-                } header: {
-                    Text("Push")
+                Section("App") {
+                    row(.appearance, "Appearance", "circle.lefthalf.filled", (Appearance(rawValue: appearance) ?? .system).title)
+                    if !ConfigStore.isCommunity { row(.service, "Service", "server.rack") }
+                    row(.about, "About", "info.circle", AboutSettings.version)
                 }
-                .listRowBackground(Theme.surface)
-
-                Section("Appearance") {
-                    ThemePicker()
-                    Picker("Appearance", selection: $appearance) {
-                        ForEach(Appearance.allCases) { Text($0.title).tag($0.rawValue) }
-                    }
-                    .pickerStyle(.segmented)
-                }
-                .listRowBackground(Theme.surface)
-
-                Section {
-                    LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "–")
-                    LabeledContent("Build", value: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "–")
-                    if ConfigStore.isCommunity {
-                        Link(destination: URL(string: "https://testflight.apple.com/join/qzq5k8CU")!) {
-                            Label("Check for updates in TestFlight", systemImage: "arrow.up.circle")
-                        }
-                    }
-                } header: {
-                    Text("About")
-                } footer: {
-                    Text("My Deepal is an independent app. It is not made, endorsed or supported by Deepal or Changan. The car connection and the top view of the car come from homey-deepal by hrkvalvik, built on ha-deepal-alternative by Sunek0, both under the MIT licence. The S05 side view is from ha-deepal-alternative (MIT). Fault code descriptions come from dtc-database by Wal33D, also under the MIT licence.")
-                }
-                .listRowBackground(Theme.surface)
             }
-            .scrollContentBackground(.hidden)
-            .background(Theme.ground.ignoresSafeArea())
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
-            .task {
-                if !ConfigStore.isCommunity {
-                    urlText = store.effectiveURLString
-                    tokenText = store.effectiveToken
+            .pageHeader("Settings", back: false) { Button("Done") { dismiss() } }
+            .navigationDestination(for: Page.self) { page in
+                switch page {
+                case .account: AccountSettings(model: model)
+                case .charging: ChargingView(model: model)
+                case .costs: EnergyCosts(energy: model.energy)
+                case .climate: ClimateSettings(model: model)
+                case .access: AccessSettings(model: model)
+                case .dongle: DongleSettings()
+                case .alerts: AlertSettings(model: model)
+                case .limits: LimitSettings(model: model)
+                case .appearance: AppearanceSettings()
+                case .service: ServiceAddressSettings(model: model)
+                case .about: AboutSettings()
                 }
-                notificationStatus = await PushCoordinator.authorizationText()
-                if model.settings == nil { await model.loadSettings() }
             }
-            .sheet(isPresented: $setupControls) { ControlSheet(model: model, action: .setup).appAppearance() }
-            .sheet(isPresented: $showRate) { ElectricitySettings(energy: model.energy) }
-            .sheet(isPresented: $showSignIn) { SignInView(model: model).appAppearance() }
+            .task { if model.settings == nil { await model.loadSettings() } }
         }
+        .environment(\.inSheet, true)
     }
 
-    // MARK: Alerts
-
-    private func alertsSection(_ s: ServiceSettings) -> some View {
-        Section {
-            ForEach(AlertCatalog.ordered(including: s.alerts.keys)) { info in
-                Toggle(isOn: Binding(
-                    get: { model.settings?.isAlertOn(info.id) ?? true },
-                    set: { model.update(SettingsPatch(alerts: [info.id: $0])) }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(info.title)
-                        if !info.detail.isEmpty {
-                            Text(info.detail).font(.footnote).foregroundStyle(Theme.muted)
-                        }
-                    }
-                }
-            }
-        } header: {
-            Text("Alerts")
-        } footer: {
-            Text("Each alert is a push notification from the service.")
-        }
-        .listRowBackground(Theme.surface)
+    /// Hosted accounts confirm with this phone, private services keep a PIN.
+    private var hasAccess: Bool {
+        guard model.usesSecureControls else { return !ConfigStore.isCommunity }
+        let flags = model.state?.secureControls
+        return flags?.lock == true || flags?.windows == true || flags?.trunk == true
     }
 
-    private func thresholdsSection(_ s: ServiceSettings) -> some View {
-        Section("Thresholds") {
-            Stepper(value: intBinding(\.fullPercent, { SettingsPatch(fullPercent: $0) }), in: 80...100) {
-                LabeledContent("Count as full at", value: "\(s.fullPercent)%")
-                    .monospacedDigit()
-            }
-            Stepper(value: intBinding(\.parkedGraceMin, { SettingsPatch(parkedGraceMin: $0) }), in: 1...120) {
-                LabeledContent("Left unlocked or open after", value: "\(s.parkedGraceMin) min")
-                    .monospacedDigit()
-            }
-            Stepper(
-                value: Binding(
-                    get: { Format.psiValue(bar: model.settings?.tireMinBar ?? s.tireMinBar) },
-                    set: { model.update(SettingsPatch(tireMinBar: Format.bar(psi: $0))) }
-                ),
-                in: 22...51
-            ) {
-                LabeledContent("Tire minimum", value: Format.psi(bar: s.tireMinBar))
-                    .monospacedDigit()
-            }
-            Stepper(value: intBinding(\.lowBatteryPercent, { SettingsPatch(lowBatteryPercent: $0) }), in: 5...50) {
-                LabeledContent("Low battery under", value: "\(s.lowBatteryPercent)%")
-                    .monospacedDigit()
-            }
-            Stepper(value: intBinding(\.lowFuelPercent, { SettingsPatch(lowFuelPercent: $0) }), in: 5...50) {
-                LabeledContent("Low fuel under", value: "\(s.lowFuelPercent)%")
-                    .monospacedDigit()
+    private var account: some View {
+        HStack(spacing: 14) {
+            Image(systemName: "car.side").font(.title3).foregroundStyle(Color.accentColor)
+                .frame(width: 46, height: 46)
+                .background(Color.accentColor.opacity(0.12), in: .circle)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.vehicleName).font(.headline)
+                Text(AccountSettings.status(model)).font(.subheadline)
+                    .foregroundStyle(model.state?.session == .expired ? Theme.warn : Theme.muted)
             }
         }
-        .listRowBackground(Theme.surface)
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 
-    private func presetsSection(_ s: ServiceSettings) -> some View {
-        Section {
-            Stepper(value: intBinding(\.heatC, { SettingsPatch(heatC: $0) }), in: Command.temperatureRange) {
-                LabeledContent("Heat preset", value: "\(s.heatC)°")
-                    .monospacedDigit()
-            }
-            Stepper(value: intBinding(\.coolC, { SettingsPatch(coolC: $0) }), in: Command.temperatureRange) {
-                LabeledContent("Cool preset", value: "\(s.coolC)°")
-                    .monospacedDigit()
-            }
-            Stepper(value: intBinding(\.climateMinutes, { SettingsPatch(climateMinutes: $0) }), in: 5...60, step: 5) {
-                LabeledContent("Climate runs for", value: "\(s.climateMinutes) min")
-                    .monospacedDigit()
-            }
-        } header: {
-            Text("Climate presets")
-        } footer: {
-            Text("The Heat and Cool buttons and Siri use these.")
-        }
-        .listRowBackground(Theme.surface)
+    private func alertCount(_ settings: ServiceSettings) -> String {
+        let all = AlertCatalog.ordered(including: settings.alerts.keys)
+        let on = all.count { settings.isAlertOn($0.id) }
+        return on == all.count ? "All on" : on == 0 ? "Off" : "\(on) of \(all.count) on"
     }
 
-    private func intBinding(_ keyPath: KeyPath<ServiceSettings, Int>, _ patch: @escaping (Int) -> SettingsPatch) -> Binding<Int> {
-        Binding(
-            get: { model.settings?[keyPath: keyPath] ?? ServiceSettings.defaults[keyPath: keyPath] },
-            set: { model.update(patch($0)) }
-        )
-    }
-
-    // MARK: PIN
-
-    private var pinSection: some View {
-        Section {
-            SecureField("6 digits", text: $pin)
-                .keyboardType(.numberPad)
-                .textContentType(.oneTimeCode)
-                .onChange(of: pin) { _, new in
-                    let digits = String(new.filter(\.isNumber).prefix(6))
-                    if digits != new { pin = digits }
-                }
-                .accessibilityLabel("Car control PIN")
-            Button {
-                savingPIN = true
-                pinMessage = nil
-                Task {
-                    do {
-                        try await model.savePIN(pin)
-                        pin = ""
-                        pinFailed = false
-                        pinMessage = "Saved."
-                    } catch {
-                        pinFailed = true
-                        pinMessage = CarModel.words(error)
-                    }
-                    savingPIN = false
-                }
+    private func row(_ page: Page, _ title: String, _ symbol: String, _ value: String? = nil) -> some View {
+        NavigationLink(value: page) {
+            LabeledContent {
+                if let value { Text(value).monospacedDigit() }
             } label: {
-                if savingPIN { ProgressView() } else { Text("Save PIN") }
+                Label(title, systemImage: symbol)
             }
-            .disabled(pin.count != 6 || savingPIN)
-            if let pinMessage {
-                Text(pinMessage)
-                    .font(.footnote)
-                    .foregroundStyle(pinFailed ? Theme.alarm : Theme.muted)
-            }
-        } header: {
-            Text("Control PIN")
-        } footer: {
-            Text((model.state?.hasPin == true ? "A PIN is saved on your service. " : "No PIN saved yet. ")
-                 + "Lock, windows and trunk need it. It is checked with the car and kept on your service, not on this phone.")
-        }
-        .listRowBackground(Theme.surface)
-    }
-
-    // MARK: Account and service
-
-    private var accountSection: some View {
-        Section {
-            LabeledContent("Car session", value: sessionText)
-            if ConfigStore.isCommunity {
-                if model.state?.session == .expired { Button("Sign in again") { showSignIn = true }.disabled(deleting) }
-                Button(deleting ? "Signing out…" : "Sign out and delete data", role: .destructive) { confirmSignOut = true }
-                    .disabled(deleting)
-                    .confirmationDialog("Delete My Deepal data?", isPresented: $confirmSignOut, titleVisibility: .visible) {
-                        Button("Sign out and delete", role: .destructive) {
-                            deleting = true
-                            Task {
-                                defer { deleting = false }
-                                do { try await model.signOut() }
-                                catch { signOutError = CarModel.words(error) }
-                            }
-                        }
-                    } message: {
-                        Text("Removes the hosted session, car reports, settings and alerts, plus energy and diagnostics on this phone. Your Changan account stays active.")
-                    }
-                if let signOutError { Text(signOutError).foregroundStyle(Theme.alarm) }
-            } else {
-                Button("Sign in to the car again") { showSignIn = true }
-            }
-        } header: {
-            Text("Account")
-        } footer: {
-            Text("The car account allows one sign-in at a time. Signing in to the maker's app signs this one out.")
-        }
-        .listRowBackground(Theme.surface)
-    }
-
-    private var sessionText: String {
-        switch model.state?.session {
-        case .ok?: "Signed in"
-        case .expired?: "Signed out"
-        case SessionStatus.none?: "Not signed in"
-        default: "Unknown"
         }
     }
 
-    /// Changan's app offers a charge limit only where the car's function list has it. The command exists either
-    /// way, so it can be tried; the car's own charging screen is the proof, because the limit cannot be read back.
-    private var obdSection: some View {
-        let diagnostics = AppServices.shared.diagnostics
-        return Section {
-            LabeledContent("Dongle", value: diagnostics.isSetUp ? "Set up" : "None yet")
-            if diagnostics.isSetUp {
-                Button("Forget dongle", role: .destructive) { diagnostics.forgetDongle() }
-            }
-        } header: {
-            Text("OBD dongle")
-        } footer: {
-            Text("Forgetting it clears saved battery readings and fault codes. The Diagnostics tab then asks for a dongle again.")
-        }
-        .listRowBackground(Theme.surface)
+    /// Screenshots: -fixtureSheet settings -fixtureSettings alerts opens on that page.
+    private static var startPath: [Page] {
+        #if DEBUG
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-fixtureSettings"), i + 1 < args.count { return Page(rawValue: args[i + 1]).map { [$0] } ?? [] }
+        #endif
+        return []
     }
+}
 
-    private var serviceSection: some View {
-        Section {
-            TextField("Service address", text: $urlText)
-                .keyboardType(.URL)
-                .textContentType(.URL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            SecureField("App token", text: $tokenText)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            Button("Save and reconnect") {
-                store.overrideURL = urlText == store.buildURL ? "" : urlText
-                store.overrideToken = tokenText == store.buildToken ? "" : tokenText
-                Task { await model.reconfigure() }
-            }
-            if !store.overrideURL.isEmpty || !store.overrideToken.isEmpty {
-                Button("Use the values built into the app") {
-                    store.clearOverrides()
-                    urlText = store.effectiveURLString
-                    tokenText = store.effectiveToken
-                    Task { await model.reconfigure() }
-                }
-            }
-        } header: {
-            Text("Service")
-        } footer: {
-            Text("Overrides the address and token built into the app.")
-        }
-        .listRowBackground(Theme.surface)
+/// The look every settings page shares.
+struct SettingsForm<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Form { Group { content }.listRowBackground(Theme.surface) }
+            .scrollContentBackground(.hidden)
+            .contentMargins(.top, 12, for: .scrollContent)
+            .background(AppBackground().ignoresSafeArea())
     }
 }
